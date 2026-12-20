@@ -28,7 +28,7 @@ import {
 } from './body-analytics.js';
 
 // App version shown in the header and Settings. Update with: node bump.cjs <version>
-export const APP_VERSION = '5.0';
+export const APP_VERSION = '5.1';
 
 const CORE_PROGRESS_EXERCISES = ['squat', 'bench_press', 'overhead_press', 'deadlift'];
 
@@ -619,27 +619,48 @@ class App {
     }
 
     // The iPhone Shortcut opens the app with ?weight=<Apple Health weight>, e.g. "85.2 kg" or "187.8 lb"
+    // The iPhone Shortcut opens the app with ?weight=<Apple Health weight>&fat=<body fat %>
+    // e.g. "85.2", "85.2 kg", "187.8 lb"; fat as "21.5", "21.5 %" or "0.215"
     importWeightFromUrl() {
         const params = new URLSearchParams(window.location.search);
-        const raw = params.get('weight');
-        if (!raw) return;
-        const text = String(raw).replace(',', '.').toLowerCase();
-        const m = text.match(/(\d+(?:\.\d+)?)/);
-        let kg = m ? Number(m[1]) : NaN;
-        if (/lb|pound/.test(text)) kg = kg / 2.20462;
-        if (/st|stone/.test(text) && !/lb/.test(text)) kg = kg * 6.35029;
+        if (!params.has('weight') && !params.has('fat')) return;
+        const num = (raw) => {
+            const m = String(raw || '').replace(',', '.').match(/(\d+(?:\.\d+)?)/);
+            return m ? Number(m[1]) : NaN;
+        };
+
+        const wText = String(params.get('weight') || '').toLowerCase();
+        let kg = num(wText);
+        if (/lb|pound/.test(wText)) kg = kg / 2.20462;
+        if (/st|stone/.test(wText) && !/lb/.test(wText)) kg = kg * 6.35029;
+
+        let fat = num(params.get('fat'));
+        if (fat > 0 && fat < 1) fat = fat * 100;
+
         params.delete('weight');
+        params.delete('fat');
         const clean = window.location.pathname + (params.toString() ? `?${params}` : '') + window.location.hash;
         window.history.replaceState(null, '', clean);
-        if (!(kg > 20 && kg < 400)) {
-            this.showToast('Could not read the weight from the Shortcut');
+
+        const values = {};
+        const saved = [];
+        if (kg > 20 && kg < 400) {
+            values.weightKg = kg;
+            saved.push(this.formatHomeWeight(kg));
+        }
+        if (fat > 2 && fat < 75) {
+            values.bodyFatPct = fat;
+            saved.push(`${fat.toFixed(1)}% fat`);
+        }
+        if (saved.length === 0) {
+            this.showToast('No recent weigh-in came from Apple Health');
             return;
         }
         const d = new Date();
         const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        store.saveBodyEntry(dateKey, { weightKg: kg });
+        store.saveBodyEntry(dateKey, values);
         this.renderView('home');
-        this.showToast(`Weight saved: ${this.formatHomeWeight(kg)}`);
+        this.showToast(`Saved: ${saved.join(', ')}`);
     }
 
     renderHomeWeight() {
@@ -706,6 +727,8 @@ class App {
         const latest = points[points.length - 1];
         valEl.textContent = this.formatHomeWeight(latest.kg);
         dateEl.textContent = '· ' + new Date(latest.date + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+        const fatEntry = store.getBodyEntries().find(e => e.bodyFatPct !== null && e.bodyFatPct !== undefined && Number(e.bodyFatPct) > 0);
+        if (fatEntry) dateEl.textContent += ` · ${Number(fatEntry.bodyFatPct).toFixed(1)}% fat`;
 
         // Last 90 days for the trend line
         const cutoff = new Date(latest.date + 'T12:00:00');
