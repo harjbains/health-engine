@@ -87,8 +87,8 @@ export class LibraryUI {
     // Routines & library overview
     // ---------------------------------------------------------------------
 
-    openManager() {
-        this.openSheet('ROUTINES & EXERCISES', (body, sheet) => {
+    openManager({ routinesOnly = false } = {}) {
+        this.openSheet(routinesOnly ? 'ROUTINES' : 'ROUTINES & EXERCISES', (body, sheet) => {
             const routines = store.getRoutines();
             body.appendChild(h('div', { class: 'lib-section-title', text: 'YOUR ROUTINES' }));
             body.appendChild(h('p', { class: 'lib-hint', text: 'Home suggests the next routine in this order. Use the arrows to reorder.' }));
@@ -125,6 +125,12 @@ export class LibraryUI {
                 class: 'btn btn-primary', text: '+ NEW ROUTINE',
                 onclick: () => { playClickFeedback(); this.openRoutineEditor(null, () => sheet.rerender()); }
             }));
+
+            if (routinesOnly) {
+                body.appendChild(h('p', { class: 'lib-hint', style: 'margin-top: 14px;', text: 'Exercises are edited in Settings, under Exercises.' }));
+                body.appendChild(h('button', { class: 'btn btn-primary', style: 'margin-top: 12px;', text: 'DONE', onclick: () => sheet.close() }));
+                return;
+            }
 
             body.appendChild(h('div', { class: 'lib-section-title', style: 'margin-top: 18px;', text: 'EXERCISE LIBRARY' }));
             body.appendChild(h('p', { class: 'lib-hint', text: 'Tap an exercise to change its sets, reps, weight, form notes or demo GIF.' }));

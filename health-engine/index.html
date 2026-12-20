@@ -13,7 +13,7 @@
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23000'/><text x='50' y='65' font-size='48' font-weight='900' fill='%2338bdf8' text-anchor='middle'>SS</text></svg>">
     
-    <link rel="stylesheet" href="css/styles.css?v=5.3">
+    <link rel="stylesheet" href="css/styles.css?v=5.4">
 </head>
 <body>
     <div id="app">
@@ -23,7 +23,7 @@
                 <div style="display: flex; align-items: center; gap: 8px;">
                     <span class="app-subtitle">Novice Linear Progression</span>
                     <span id="header-sync-badge" class="sync-pill syncing">DB: SYNCING</span>
-                    <span class="sync-pill app-version-label">v5.3</span>
+                    <span class="sync-pill app-version-label">v5.4</span>
                 </div>
                 <h1 class="app-title">STARTING STRENGTH</h1>
             </div>
@@ -60,10 +60,6 @@
                         <button id="btn-home-edit-routine" class="fx-link-btn">Edit</button>
                     </div>
                     <div id="home-routine-exercises" class="fx-ex-list"></div>
-                    <button id="btn-open-library" class="fx-add-row" data-open-library>
-                        <span class="fx-add-plus">+</span>
-                        <span>Routines &amp; exercise library</span>
-                    </button>
                 </div>
 
                 <!-- Small stats line -->
@@ -545,7 +541,6 @@
                     <button class="btn-modal-close" data-close="modal-workout-menu">&times;</button>
                 </div>
                 <div class="fx-menu">
-                    <button id="btn-edit-current-exercise" class="fx-menu-item" data-menu-close>✏️ Edit this exercise (GIF, notes, sets)</button>
                     <button id="btn-add-exercise-to-workout" class="fx-menu-item" data-menu-close>＋ Add an exercise to this workout</button>
                     <button id="btn-toggle-demo" class="fx-menu-item" data-menu-close>Hide demo</button>
                     <div class="fx-menu-pair">
@@ -620,13 +615,21 @@
                     <span class="text-muted" style="font-size: calc(13px * var(--ts, 1));">Also available from the Aa button at the top of every screen.</span>
                 </div>
 
-                <!-- Routines & Exercise Library -->
+                <!-- Routines -->
                 <div class="form-group">
-                    <label class="form-label">Routines &amp; Exercises</label>
-                    <button id="btn-settings-library" class="btn btn-secondary" data-open-library style="margin-bottom: 4px;">
-                        ✏️ EDIT ROUTINES &amp; EXERCISES
+                    <label class="form-label">Routines</label>
+                    <button id="btn-settings-library" class="btn btn-secondary" data-open-routines style="margin-bottom: 4px;">
+                        ✏️ EDIT ROUTINES
                     </button>
-                    <span class="text-muted" style="font-size: calc(13px * var(--ts, 1));">Create exercises, add demo GIFs and build your own routines.</span>
+                    <span class="text-muted" style="font-size: calc(13px * var(--ts, 1));">Build your routines and choose their order.</span>
+                </div>
+
+                <!-- Exercises (edit here, not in the workout) -->
+                <div class="card" style="margin-bottom: 18px; padding: 14px;">
+                    <div class="card-title" style="font-size: calc(16px * var(--ts, 1));">EXERCISES</div>
+                    <span class="text-muted" style="display: block; font-size: calc(13px * var(--ts, 1)); margin-bottom: 10px;">Tap an exercise to change its sets, reps, weight, form notes or demo GIF.</span>
+                    <div id="settings-exercise-list" style="display: flex; flex-direction: column;"></div>
+                    <button id="btn-settings-create-exercise" class="btn btn-secondary" style="margin: 10px 0 0;">+ CREATE EXERCISE</button>
                 </div>
 
                 <!-- Rest Timer Setting -->
@@ -652,7 +655,7 @@
                 <!-- Database Sync (Supabase) -->
                 <div class="card" style="margin-bottom: 18px; padding: 14px;">
                     <div class="card-title" style="font-size: calc(16px * var(--ts, 1));">DATABASE SYNC (SUPABASE)</div>
-                    <div style="font-size: calc(13px * var(--ts, 1)); font-weight: 700; color: var(--text-muted); margin-bottom: 6px;">App version: <span class="app-version-label">v5.3</span></div>
+                    <div style="font-size: calc(13px * var(--ts, 1)); font-weight: 700; color: var(--text-muted); margin-bottom: 6px;">App version: <span class="app-version-label">v5.4</span></div>
                     <div id="settings-db-status" style="font-size: calc(13px * var(--ts, 1)); font-weight: 700; color: var(--text-muted); margin-bottom: 10px;">
                         Checking database connection...
                     </div>
@@ -711,6 +714,6 @@
     </div>
 
     <!-- Scripts -->
-    <script type="module" src="js/app.js?v=5.3"></script>
+    <script type="module" src="js/app.js?v=5.4"></script>
 </body>
 </html>
