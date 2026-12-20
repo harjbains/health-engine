@@ -645,13 +645,42 @@ class App {
     renderHomeWeight() {
         const card = document.getElementById('home-weight-card');
         if (!card) return;
+        const unitPref = store.getSettings().bodyWeightUnit || 'kg';
+        const inLb = unitPref !== 'kg';
         if (!card.dataset.bound) {
             card.dataset.bound = '1';
-            card.addEventListener('click', () => {
+            const open = document.getElementById('home-weight-open');
+            open.addEventListener('click', () => {
                 playClickFeedback();
                 this.renderView('body');
             });
+            const form = document.getElementById('home-weight-form');
+            const input = document.getElementById('home-weight-input');
+            document.getElementById('btn-home-weight-log').addEventListener('click', () => {
+                playClickFeedback();
+                form.classList.toggle('hidden');
+                if (!form.classList.contains('hidden')) input.focus();
+            });
+            form.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const n = Number(String(input.value).replace(',', '.'));
+                const lb = (store.getSettings().bodyWeightUnit || 'kg') !== 'kg';
+                const kg = lb ? n / 2.20462 : n;
+                if (!(kg > 20 && kg < 400)) {
+                    this.showToast('Enter your weight, e.g. 85.2');
+                    return;
+                }
+                const d = new Date();
+                const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                store.saveBodyEntry(dateKey, { weightKg: kg });
+                input.value = '';
+                input.blur();
+                form.classList.add('hidden');
+                this.renderHomeWeight();
+                this.showToast(`Weight saved: ${this.formatHomeWeight(kg)}`);
+            });
         }
+        document.getElementById('home-weight-unit').textContent = inLb ? 'lb' : 'kg';
         const points = store.getBodyEntries()
             .filter(e => e.weightKg !== null && e.weightKg !== undefined && !isNaN(Number(e.weightKg)) && Number(e.weightKg) > 0)
             .map(e => ({ date: String(e.date).slice(0, 10), kg: Number(e.weightKg) }))
@@ -676,7 +705,7 @@ class App {
 
         const latest = points[points.length - 1];
         valEl.textContent = this.formatHomeWeight(latest.kg);
-        dateEl.textContent = new Date(latest.date + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+        dateEl.textContent = '· ' + new Date(latest.date + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
         // Last 90 days for the trend line
         const cutoff = new Date(latest.date + 'T12:00:00');

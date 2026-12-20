@@ -67,17 +67,22 @@
                 </div>
 
                 <!-- Small stats line -->
-                <button id="home-weight-card" type="button" class="fx-weight-card" aria-label="Body weight, open Body">
+                <div id="home-weight-card" class="fx-weight-card">
                     <div class="fx-weight-head">
-                        <div>
-                            <div class="fx-stat-label">Body weight</div>
+                        <div id="home-weight-open" class="fx-weight-open" role="button" tabindex="0" aria-label="Body weight, open Body">
+                            <div class="fx-stat-label">Body weight <span id="home-weight-date"></span></div>
                             <div class="fx-weight-val"><span id="home-weight-val">-</span><span id="home-weight-change" class="fx-weight-change"></span></div>
                         </div>
-                        <div id="home-weight-date" class="fx-stat-sub"></div>
+                        <button id="btn-home-weight-log" type="button" class="fx-link-btn">+ Log</button>
                     </div>
+                    <form id="home-weight-form" class="fx-weight-form hidden">
+                        <input id="home-weight-input" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 85.2" aria-label="Today's weight">
+                        <span id="home-weight-unit" class="fx-stat-sub">kg</span>
+                        <button type="submit" class="fx-primary fx-weight-save">Save</button>
+                    </form>
                     <svg id="home-weight-spark" class="fx-weight-spark" viewBox="0 0 300 64" preserveAspectRatio="none" aria-hidden="true"></svg>
-                    <div id="home-weight-empty" class="fx-stat-sub fx-weight-empty">Weigh in on your scale to see your trend here.</div>
-                </button>
+                    <div id="home-weight-empty" class="fx-stat-sub fx-weight-empty">Tap + Log after you weigh in to start your trend.</div>
+                </div>
 
                 <div class="fx-stats">
                     <div class="fx-stat">
