@@ -4770,3 +4770,29 @@ svg.demo-svg.lib-media-el { height: 220px; max-height: none; border-radius: 12px
 svg.demo-svg.lib-viewer-media { height: min(60vh, 420px); background: #f4f6fb; }
 svg.demo-svg.edb-gif { height: auto; aspect-ratio: 200 / 172; background: #f4f6fb; }
 svg.demo-svg.lib-thumb { background: #f4f6fb; }
+
+/* The scale card stays dark in both themes, so its readout text must stay
+   light even when the light theme turns --text-white dark (v5.3) */
+.body-scale-card .body-metric-heading {
+    color: #60a5fa;
+}
+
+.body-scale-card .body-readout-val {
+    color: #f8fafc;
+}
+
+.body-scale-card .body-readout-status {
+    color: #cbd5e1;
+}
+
+.body-scale-card .body-readout-status.logged {
+    color: #4ade80;
+}
+
+.body-scale-card .body-readout-status.unsaved {
+    color: #fbbf24;
+}
+
+.body-scale-card .body-scale-hint {
+    color: #cbd5e1;
+}
