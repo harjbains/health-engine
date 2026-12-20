@@ -90,6 +90,7 @@ class App {
         this.bindEvents();
         this.registerServiceWorker();
         this.renderView('home');
+        this.importWeightFromUrl();
 
         // Listen for Supabase sync updates
         store.onSyncChange((info) => {
@@ -615,6 +616,30 @@ class App {
             return `${st} st ${(lb - st * 14).toFixed(1)} lb`;
         }
         return `${kg.toFixed(1)} kg`;
+    }
+
+    // The iPhone Shortcut opens the app with ?weight=<Apple Health weight>, e.g. "85.2 kg" or "187.8 lb"
+    importWeightFromUrl() {
+        const params = new URLSearchParams(window.location.search);
+        const raw = params.get('weight');
+        if (!raw) return;
+        const text = String(raw).replace(',', '.').toLowerCase();
+        const m = text.match(/(\d+(?:\.\d+)?)/);
+        let kg = m ? Number(m[1]) : NaN;
+        if (/lb|pound/.test(text)) kg = kg / 2.20462;
+        if (/st|stone/.test(text) && !/lb/.test(text)) kg = kg * 6.35029;
+        params.delete('weight');
+        const clean = window.location.pathname + (params.toString() ? `?${params}` : '') + window.location.hash;
+        window.history.replaceState(null, '', clean);
+        if (!(kg > 20 && kg < 400)) {
+            this.showToast('Could not read the weight from the Shortcut');
+            return;
+        }
+        const d = new Date();
+        const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        store.saveBodyEntry(dateKey, { weightKg: kg });
+        this.renderView('home');
+        this.showToast(`Weight saved: ${this.formatHomeWeight(kg)}`);
     }
 
     renderHomeWeight() {
