@@ -28,7 +28,7 @@ import {
 } from './body-analytics.js';
 
 // App version shown in the header and Settings. Update with: node bump.cjs <version>
-export const APP_VERSION = '5.1';
+export const APP_VERSION = '5.2';
 
 const CORE_PROGRESS_EXERCISES = ['squat', 'bench_press', 'overhead_press', 'deadlift'];
 
@@ -1880,9 +1880,21 @@ class App {
                 },
                 onTap: () => {
                     this.cycleActiveBodyUnit();
+                },
+                onLockChange: (locked) => {
+                    this.updateBodyDialLockUI(locked);
                 }
             });
         }
+
+        const btnDialLock = document.getElementById('btn-body-dial-lock');
+        if (btnDialLock) {
+            btnDialLock.addEventListener('click', () => {
+                playClickFeedback();
+                if (this.bodyDial) this.bodyDial.toggleLock();
+            });
+        }
+        this.updateBodyDialLockUI(true);
 
         const btnPrevDay = document.getElementById('btn-body-prev-day');
         if (btnPrevDay) {
@@ -2278,6 +2290,22 @@ class App {
         this.setBodyUnit(next);
     }
 
+    updateBodyDialLockUI(locked) {
+        const btn = document.getElementById('btn-body-dial-lock');
+        const wrap = document.querySelector('.body-scale-dial-wrap');
+        const hint = document.getElementById('body-scale-hint');
+        if (btn) {
+            btn.textContent = locked ? '🔒 LOCKED' : '🔓 UNLOCKED';
+            btn.classList.toggle('unlocked', !locked);
+            btn.setAttribute('aria-pressed', locked ? 'false' : 'true');
+            btn.setAttribute('aria-label', locked ? 'Dial locked. Tap to unlock' : 'Dial unlocked. Tap to lock');
+        }
+        if (wrap) wrap.classList.toggle('locked', locked);
+        if (hint) {
+            hint.textContent = locked ? 'Tap 🔒 to unlock the scale' : 'Swipe scale \u2022 relocks after 6s';
+        }
+    }
+
     handleBodyDialChange(canonicalVal) {
         this.bodyDraftValues[this.selectedBodyMetric] = canonicalVal;
         this.bodyDirtyMetrics.add(this.selectedBodyMetric);
@@ -2319,6 +2347,7 @@ class App {
 
         this.bodyDraftValues = {};
         this.bodyDirtyMetrics.clear();
+        if (this.bodyDial) this.bodyDial.setLocked(true);
 
         if (metricsToSave.size > 1) {
             this.showToast(`Saved ${metricsToSave.size} body measurements`);
