@@ -13,7 +13,7 @@
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23000'/><text x='50' y='65' font-size='48' font-weight='900' fill='%2338bdf8' text-anchor='middle'>SS</text></svg>">
     
-    <link rel="stylesheet" href="css/styles.css?v=5.1">
+    <link rel="stylesheet" href="css/styles.css?v=5.2">
 </head>
 <body>
     <div id="app">
@@ -23,7 +23,7 @@
                 <div style="display: flex; align-items: center; gap: 8px;">
                     <span class="app-subtitle">Novice Linear Progression</span>
                     <span id="header-sync-badge" class="sync-pill syncing">DB: SYNCING</span>
-                    <span class="sync-pill app-version-label">v5.1</span>
+                    <span class="sync-pill app-version-label">v5.2</span>
                 </div>
                 <h1 class="app-title">STARTING STRENGTH</h1>
             </div>
@@ -296,14 +296,15 @@
                         </div>
 
                         <!-- Curved Analog Scale Dial Canvas -->
-                        <div class="body-scale-dial-wrap">
+                        <div class="body-scale-dial-wrap locked">
+                            <button id="btn-body-dial-lock" class="btn-body-dial-lock" type="button" aria-pressed="false" aria-label="Dial locked. Tap to unlock">🔒 LOCKED</button>
                             <canvas id="body-scale-canvas" class="body-scale-canvas" aria-label="Swipe left or right to adjust measurement, tap to change units"></canvas>
                         </div>
 
                         <!-- Subtle Swipe/Tap Hint + Fine Adjusters -->
                         <div class="body-scale-footer">
                             <button id="btn-body-nudge-minus" class="btn-body-nudge" aria-label="Decrease by 0.1">−0.1</button>
-                            <span id="body-scale-hint" class="body-scale-hint">Swipe scale &bull; Tap scale for units</span>
+                            <span id="body-scale-hint" class="body-scale-hint">Tap 🔒 to unlock the scale</span>
                             <button id="btn-body-nudge-plus" class="btn-body-nudge" aria-label="Increase by 0.1">+0.1</button>
                         </div>
 
@@ -651,7 +652,7 @@
                 <!-- Database Sync (Supabase) -->
                 <div class="card" style="margin-bottom: 18px; padding: 14px;">
                     <div class="card-title" style="font-size: calc(16px * var(--ts, 1));">DATABASE SYNC (SUPABASE)</div>
-                    <div style="font-size: calc(13px * var(--ts, 1)); font-weight: 700; color: var(--text-muted); margin-bottom: 6px;">App version: <span class="app-version-label">v5.1</span></div>
+                    <div style="font-size: calc(13px * var(--ts, 1)); font-weight: 700; color: var(--text-muted); margin-bottom: 6px;">App version: <span class="app-version-label">v5.2</span></div>
                     <div id="settings-db-status" style="font-size: calc(13px * var(--ts, 1)); font-weight: 700; color: var(--text-muted); margin-bottom: 10px;">
                         Checking database connection...
                     </div>
@@ -710,6 +711,6 @@
     </div>
 
     <!-- Scripts -->
-    <script type="module" src="js/app.js?v=5.1"></script>
+    <script type="module" src="js/app.js?v=5.2"></script>
 </body>
 </html>

@@ -1489,6 +1489,7 @@ p {
 }
 
 .body-scale-dial-wrap {
+    position: relative;
     width: 100%;
     border-radius: 12px;
     overflow: hidden;
@@ -1507,6 +1508,36 @@ p {
 
 .body-scale-canvas:active {
     cursor: grabbing;
+}
+
+/* Locked dial: page scrolls through it and it can't be turned */
+.body-scale-dial-wrap.locked .body-scale-canvas {
+    touch-action: pan-y;
+    cursor: default;
+}
+
+.btn-body-dial-lock {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 2;
+    background: rgba(9, 13, 22, 0.88);
+    border: 1px solid #475569;
+    color: #f8fafc;
+    font-family: inherit;
+    font-size: calc(12px * var(--ts, 1));
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    padding: 8px 12px;
+    min-height: 36px;
+    border-radius: 18px;
+    cursor: pointer;
+}
+
+.btn-body-dial-lock.unlocked {
+    background: var(--accent-blue);
+    border-color: #ffffff;
+    color: #000000;
 }
 
 .body-scale-footer {

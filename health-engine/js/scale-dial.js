@@ -3,7 +3,14 @@
  * Renders a tactile curved analog dial inspired by classic bathroom scales:
  *  - Swipe left / right to smoothly adjust values with inertia & 0.1 snapping
  *  - Tap the scale to cycle units (Weight: lbs -> st lb -> kg | Measurements: in <-> cm)
+ *  - Starts LOCKED so a stray touch can't move it; unlock with the lock button.
+ *    It relocks itself after a few seconds without being touched.
  */
+
+// How long the dial stays unlocked after the last touch
+export const DIAL_AUTO_LOCK_MS = 6000;
+// Finger must travel this far sideways before the dial starts to turn
+const DRAG_START_PX = 10;
 
 export const KG_TO_LB = 2.20462262185;
 export const IN_TO_CM = 2.54;
@@ -200,6 +207,12 @@ export class CurvedScaleDial {
         this.ctx = canvas ? canvas.getContext('2d') : null;
         this.onChange = options.onChange || (() => {});
         this.onTap = options.onTap || (() => {});
+        this.onLockChange = options.onLockChange || (() => {});
+
+        // Lock state: locked by default so the dial never moves by accident
+        this.locked = true;
+        this.autoLockTimer = null;
+        this.dragEngaged = false;
 
         this.metricKey = 'weight';
         this.unit = 'kg';
@@ -227,8 +240,54 @@ export class CurvedScaleDial {
         this.resize();
     }
 
+    setLocked(locked) {
+        const next = !!locked;
+        this._clearAutoLock();
+        if (next) {
+            this.cancelInertia();
+            if (this.isDragging) {
+                this.isDragging = false;
+                this.activePointerId = null;
+            }
+        }
+        const changed = next !== this.locked;
+        this.locked = next;
+        if (!next) this._armAutoLock();
+        if (changed) {
+            this.draw();
+            this.onLockChange(this.locked);
+        }
+    }
+
+    toggleLock() {
+        this.setLocked(!this.locked);
+    }
+
+    _clearAutoLock() {
+        if (this.autoLockTimer) {
+            clearTimeout(this.autoLockTimer);
+            this.autoLockTimer = null;
+        }
+    }
+
+    _armAutoLock() {
+        this._clearAutoLock();
+        if (this.locked) return;
+        this.autoLockTimer = setTimeout(() => {
+            this.autoLockTimer = null;
+            // Never lock mid-swipe or mid-glide; try again shortly
+            if (this.isDragging || this.inertiaFrame) {
+                this._armAutoLock();
+                return;
+            }
+            this.setLocked(true);
+        }, DIAL_AUTO_LOCK_MS);
+    }
+
     configure({ metricKey, unit, canonicalValue }) {
         this.cancelInertia();
+        // Switching to a different measurement locks the dial again
+        if (metricKey !== this.metricKey) this.setLocked(true);
         this.metricKey = metricKey;
         this.unit = unit;
         const meta = BODY_METRICS[metricKey] || BODY_METRICS.weight;
@@ -311,6 +370,12 @@ export class CurvedScaleDial {
             this.lastTime = this.startTime;
             this.totalDragDist = 0;
             this.velocity = 0;
+            this.dragEngaged = false;
+            if (this.locked) {
+                // Let the page scroll normally; a quick tap still changes units
+                return;
+            }
+            this._clearAutoLock();
             try {
                 this.canvas.setPointerCapture(e.pointerId);
             } catch (_) {}
@@ -319,7 +384,26 @@ export class CurvedScaleDial {
 
         this.canvas.addEventListener('pointermove', (e) => {
             if (!this.isDragging || e.pointerId !== this.activePointerId) return;
+            if (this.locked) return;
             const now = performance.now();
+
+            // Dead zone: ignore small or mostly-vertical movement so a touch
+            // or a page scroll doesn't nudge the value
+            if (!this.dragEngaged) {
+                const fromStartX = e.clientX - this.startX;
+                const fromStartY = e.clientY - this.startY;
+                this.totalDragDist = Math.abs(fromStartX);
+                if (Math.abs(fromStartX) < DRAG_START_PX || Math.abs(fromStartX) < Math.abs(fromStartY)) {
+                    e.preventDefault();
+                    return;
+                }
+                this.dragEngaged = true;
+                this.lastX = e.clientX;
+                this.lastTime = now;
+                e.preventDefault();
+                return;
+            }
+
             const dx = e.clientX - this.lastX;
             const dt = Math.max(1, now - this.lastTime);
 
@@ -360,10 +444,20 @@ export class CurvedScaleDial {
 
             const elapsed = performance.now() - this.startTime;
             const movedY = Math.abs(e.clientY - this.startY);
+            const movedX = Math.abs(e.clientX - this.startX);
 
             // Quick tap without dragging -> cycle scale unit
-            if (this.totalDragDist < 8 && movedY < 10 && elapsed < 350) {
+            if (this.totalDragDist < 8 && movedX < 8 && movedY < 10 && elapsed < 350) {
                 this.onTap();
+                if (!this.locked) this._armAutoLock();
+                return;
+            }
+
+            if (this.locked) return;
+            this._armAutoLock();
+
+            if (!this.dragEngaged) {
+                // Never turned: leave the value exactly as it was
                 return;
             }
 
@@ -380,7 +474,9 @@ export class CurvedScaleDial {
 
         // Desktop scroll-wheel support
         this.canvas.addEventListener('wheel', (e) => {
+            if (this.locked) return; // let the page scroll
             e.preventDefault();
+            this._armAutoLock();
             const step = (e.deltaY > 0 || e.deltaX > 0) ? 0.1 : -0.1;
             this.nudge(step);
         }, { passive: false });
@@ -595,6 +691,15 @@ export class CurvedScaleDial {
         ctx.restore();
 
         ctx.restore(); // end clip
+
+        // Locked: grey veil over the face so it's obvious the dial won't turn
+        if (this.locked) {
+            ctx.save();
+            buildWindowPath();
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.38)';
+            ctx.fill();
+            ctx.restore();
+        }
 
         // Subtle inner rim highlight
         ctx.save();
