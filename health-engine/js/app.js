@@ -28,7 +28,7 @@ import {
 } from './body-analytics.js';
 
 // App version shown in the header and Settings. Update with: node bump.cjs <version>
-export const APP_VERSION = '5.3';
+export const APP_VERSION = '5.4';
 
 const CORE_PROGRESS_EXERCISES = ['squat', 'bench_press', 'overhead_press', 'deadlift'];
 
@@ -228,12 +228,18 @@ class App {
             });
         });
 
-        // Routines & exercise library
-        document.querySelectorAll('[data-open-library]').forEach(btn => {
+        // Routines (Settings)
+        document.querySelectorAll('[data-open-routines]').forEach(btn => {
             btn.addEventListener('click', () => {
                 playClickFeedback();
-                this.library.openManager();
+                this.library.openManager({ routinesOnly: true });
             });
+        });
+
+        // Exercises are edited from Settings, never from the workout screens
+        document.getElementById('btn-settings-create-exercise').addEventListener('click', () => {
+            playClickFeedback();
+            this.library.openExerciseEditor(null, () => this.renderSettingsExerciseList());
         });
 
         // Workout: exercise demo + add exercise
@@ -241,14 +247,6 @@ class App {
             playClickFeedback();
             store.setShowExerciseMedia(store.getSettings().showExerciseMedia === false);
             this.renderWorkoutView();
-        });
-
-        document.getElementById('btn-edit-current-exercise').addEventListener('click', () => {
-            playClickFeedback();
-            const active = store.getActiveWorkout();
-            if (!active) return;
-            const currentEx = active.exercises[active.currentExerciseIndex];
-            if (currentEx) this.library.openExerciseEditor(currentEx.exerciseId);
         });
 
         document.getElementById('btn-add-warmup-set').addEventListener('click', () => this.addSet(true));
@@ -556,8 +554,7 @@ class App {
         routine.exercises.forEach(item => {
             const ex = store.getExercise(item.exerciseId);
             if (!ex) return;
-            const row = document.createElement('button');
-            row.type = 'button';
+            const row = document.createElement('div');
             row.className = 'fx-ex-row';
             row.appendChild(this.library.thumb(ex, 'md'));
             const text = document.createElement('span');
@@ -577,10 +574,6 @@ class App {
             sub.textContent = `${getEquipmentLabel(ex)} · ${item.sets} × ${item.reps} reps` + (Number(w) > 0 ? ` · ${w} kg` : '');
             text.append(name, sub);
             row.appendChild(text);
-            row.addEventListener('click', () => {
-                playClickFeedback();
-                this.library.openExerciseEditor(ex.id);
-            });
             list.appendChild(row);
         });
 
@@ -2987,8 +2980,27 @@ class App {
             incList.appendChild(row);
         });
 
+        this.renderSettingsExerciseList();
         this.updateSyncStatusUI();
         this.openModal('modal-settings');
+    }
+
+    renderSettingsExerciseList() {
+        const list = document.getElementById('settings-exercise-list');
+        if (!list) return;
+        list.innerHTML = '';
+        const exercises = store.getLibraryExercises();
+        if (exercises.length === 0) {
+            const empty = document.createElement('span');
+            empty.className = 'text-muted';
+            empty.textContent = 'No exercises yet.';
+            list.appendChild(empty);
+            return;
+        }
+        exercises.forEach(ex => {
+            list.appendChild(this.library.exerciseRow(ex, () =>
+                this.library.openExerciseEditor(ex.id, () => this.renderSettingsExerciseList())));
+        });
     }
 
     exportBackupFile() {

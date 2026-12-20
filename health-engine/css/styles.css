@@ -4761,6 +4761,7 @@ html[data-theme="dark"] .demo-svg .dm-prop, html[data-theme="dark"] .demo-svg .d
 html[data-theme="dark"] .demo-svg .dm-prop-leg { fill: #2e384b; }
 html[data-theme="dark"] .demo-svg .dm-ground { stroke: #3a465c; }
 .lib-thumb.demo-svg { padding: 0; }
+.lib-ex-row .lib-thumb.demo-svg { width: 52px; height: 52px; }
 .demo-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
 .demo-gallery .demo-svg { border-radius: 10px; aspect-ratio: 4 / 3; height: auto; }
 .fx-demo svg.demo-svg.active-demo-media, svg.demo-svg.active-demo-media { height: 210px; max-height: none; background: #f4f6fb; }
