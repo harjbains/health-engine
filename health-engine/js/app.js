@@ -28,7 +28,7 @@ import {
 } from './body-analytics.js';
 
 // App version shown in the header and Settings. Update with: node bump.cjs <version>
-export const APP_VERSION = '5.2';
+export const APP_VERSION = '5.3';
 
 const CORE_PROGRESS_EXERCISES = ['squat', 'bench_press', 'overhead_press', 'deadlift'];
 
@@ -2302,7 +2302,7 @@ class App {
         }
         if (wrap) wrap.classList.toggle('locked', locked);
         if (hint) {
-            hint.textContent = locked ? 'Tap 🔒 to unlock the scale' : 'Swipe scale \u2022 relocks after 6s';
+            hint.textContent = locked ? 'Tap 🔒 to unlock the scale' : (this.bodyScaleHintText || 'Swipe scale left/right');
         }
     }
 
@@ -2463,17 +2463,19 @@ class App {
                     { id: 'st_lb', label: 'ST LB' },
                     { id: 'kg', label: 'KG' }
                 ];
-                if (hintEl) hintEl.textContent = 'Swipe scale left/right • Tap scale for lbs / st lb / kg';
+                this.bodyScaleHintText = 'Swipe scale left/right • Tap scale for lbs / st lb / kg';
             } else if (meta.unitGroup === 'length') {
                 options = [
                     { id: 'in', label: 'INCHES' },
                     { id: 'cm', label: 'CM' }
                 ];
-                if (hintEl) hintEl.textContent = 'Swipe scale left/right • Tap scale for in / cm';
+                this.bodyScaleHintText = 'Swipe scale left/right • Tap scale for in / cm';
             } else {
                 options = [{ id: 'pct', label: 'BODY FAT %' }];
-                if (hintEl) hintEl.textContent = 'Swipe scale left/right to set body fat %';
+                this.bodyScaleHintText = 'Swipe scale left/right to set body fat %';
             }
+
+            if (hintEl) this.updateBodyDialLockUI(this.bodyDial ? this.bodyDial.locked : true);
 
             options.forEach(opt => {
                 const pill = document.createElement('button');
