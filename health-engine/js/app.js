@@ -28,7 +28,7 @@ import {
 } from './body-analytics.js';
 
 // App version shown in the header and Settings. Update with: node bump.cjs <version>
-export const APP_VERSION = '4.9';
+export const APP_VERSION = '5.0';
 
 const CORE_PROGRESS_EXERCISES = ['squat', 'bench_press', 'overhead_press', 'deadlift'];
 
@@ -105,6 +105,15 @@ class App {
 
         // Also re-sync automatically when phone reconnects to internet
         window.addEventListener('online', () => {
+            store.syncFromCloud();
+        });
+
+        // And when the app comes back to the front, so a new scale weigh-in shows up
+        let lastVisibleSync = Date.now();
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState !== 'visible') return;
+            if (Date.now() - lastVisibleSync < 30000) return;
+            lastVisibleSync = Date.now();
             store.syncFromCloud();
         });
 
@@ -580,6 +589,8 @@ class App {
         else if (n === 0) startBtn.textContent = 'Add Exercises';
         else startBtn.textContent = `Start ${routine.name}`;
 
+        this.renderHomeWeight();
+
         // Stats line
         document.getElementById('home-weekly-volume').textContent = `${store.getVolumeThisWeek().toLocaleString()} kg`;
         document.getElementById('home-total-volume').textContent = `${store.getTotalVolumeAllTime().toLocaleString()} kg`;
@@ -592,6 +603,101 @@ class App {
             document.getElementById('home-last-workout').textContent = 'None yet';
             document.getElementById('home-last-date').textContent = '';
         }
+    }
+
+    // Body weight trend on Home (weigh-ins come from the scale via Apple Health + Shortcut, or the Body tab)
+    formatHomeWeight(kg, isChange = false) {
+        const unit = store.getSettings().bodyWeightUnit || 'kg';
+        const lb = kg * 2.20462;
+        if (unit === 'lbs' || (unit === 'st_lb' && isChange)) return `${lb.toFixed(1)} lb`;
+        if (unit === 'st_lb') {
+            const st = Math.floor(lb / 14);
+            return `${st} st ${(lb - st * 14).toFixed(1)} lb`;
+        }
+        return `${kg.toFixed(1)} kg`;
+    }
+
+    renderHomeWeight() {
+        const card = document.getElementById('home-weight-card');
+        if (!card) return;
+        if (!card.dataset.bound) {
+            card.dataset.bound = '1';
+            card.addEventListener('click', () => {
+                playClickFeedback();
+                this.renderView('body');
+            });
+        }
+        const points = store.getBodyEntries()
+            .filter(e => e.weightKg !== null && e.weightKg !== undefined && !isNaN(Number(e.weightKg)) && Number(e.weightKg) > 0)
+            .map(e => ({ date: String(e.date).slice(0, 10), kg: Number(e.weightKg) }))
+            .sort((a, b) => a.date.localeCompare(b.date));
+
+        const valEl = document.getElementById('home-weight-val');
+        const changeEl = document.getElementById('home-weight-change');
+        const dateEl = document.getElementById('home-weight-date');
+        const spark = document.getElementById('home-weight-spark');
+        const empty = document.getElementById('home-weight-empty');
+        spark.innerHTML = '';
+
+        if (points.length === 0) {
+            valEl.textContent = '-';
+            changeEl.textContent = '';
+            dateEl.textContent = '';
+            spark.style.display = 'none';
+            empty.style.display = '';
+            return;
+        }
+        empty.style.display = 'none';
+
+        const latest = points[points.length - 1];
+        valEl.textContent = this.formatHomeWeight(latest.kg);
+        dateEl.textContent = new Date(latest.date + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+        // Last 90 days for the trend line
+        const cutoff = new Date(latest.date + 'T12:00:00');
+        cutoff.setDate(cutoff.getDate() - 90);
+        const cutoffKey = cutoff.toISOString().slice(0, 10);
+        const recent = points.filter(p => p.date >= cutoffKey);
+        const first = recent[0];
+        if (recent.length > 1) {
+            const diff = latest.kg - first.kg;
+            const sign = diff > 0 ? '+' : diff < 0 ? '−' : '';
+            const days = Math.round((new Date(latest.date) - new Date(first.date)) / 86400000);
+            changeEl.textContent = `${sign}${this.formatHomeWeight(Math.abs(diff), true)} in ${days}d`;
+        } else {
+            changeEl.textContent = '';
+        }
+
+        if (recent.length < 2) {
+            spark.style.display = 'none';
+            return;
+        }
+        spark.style.display = '';
+        const W = 300, H = 64, pad = 6;
+        const t0 = new Date(first.date).getTime();
+        const t1 = new Date(latest.date).getTime();
+        const min = Math.min(...recent.map(p => p.kg));
+        const max = Math.max(...recent.map(p => p.kg));
+        const span = Math.max(max - min, 0.5);
+        const xy = recent.map(p => {
+            const x = pad + ((new Date(p.date).getTime() - t0) / Math.max(t1 - t0, 1)) * (W - pad * 2);
+            const y = pad + (1 - (p.kg - min) / span) * (H - pad * 2);
+            return [x.toFixed(1), y.toFixed(1)];
+        });
+        const ns = 'http://www.w3.org/2000/svg';
+        const area = document.createElementNS(ns, 'path');
+        area.setAttribute('d', `M${xy[0][0]},${H} L` + xy.map(p => p.join(',')).join(' L') + ` L${xy[xy.length - 1][0]},${H} Z`);
+        area.setAttribute('fill', 'var(--accent-blue)');
+        area.setAttribute('opacity', '0.12');
+        const line = document.createElementNS(ns, 'polyline');
+        line.setAttribute('points', xy.map(p => p.join(',')).join(' '));
+        line.setAttribute('fill', 'none');
+        line.setAttribute('stroke', 'var(--accent-blue)');
+        line.setAttribute('stroke-width', '2.5');
+        line.setAttribute('stroke-linejoin', 'round');
+        line.setAttribute('stroke-linecap', 'round');
+        line.setAttribute('vector-effect', 'non-scaling-stroke');
+        spark.append(area, line);
     }
 
     handleStartWorkout(type) {

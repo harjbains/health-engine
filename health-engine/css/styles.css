@@ -3757,6 +3757,52 @@ html.text-scaled-big .fx-stats {
     color: var(--text-muted);
 }
 
+/* ---------- Home body weight card ---------- */
+.fx-weight-card {
+    display: block;
+    width: 100%;
+    text-align: left;
+    font-family: inherit;
+    border: none;
+    background: var(--bg-card);
+    border-radius: 14px;
+    padding: 10px 12px 8px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    color: inherit;
+}
+
+.fx-weight-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.fx-weight-val {
+    font-size: calc(20px * var(--ts, 1));
+    font-weight: 800;
+    color: var(--text-white);
+}
+
+.fx-weight-change {
+    font-size: calc(13px * var(--ts, 1));
+    font-weight: 700;
+    color: var(--text-muted);
+    margin-left: 8px;
+}
+
+.fx-weight-spark {
+    display: block;
+    width: 100%;
+    height: 56px;
+    margin-top: 6px;
+}
+
+.fx-weight-empty {
+    margin-top: 4px;
+}
+
 /* ---------- Bottom dock (home + workout) ---------- */
 .fx-dock-spacer {
     height: calc(80px * min(var(--ts, 1), 1.3));
