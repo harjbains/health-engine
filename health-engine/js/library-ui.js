@@ -75,7 +75,7 @@ export class LibraryUI {
     }
 
     thumb(ex, size = 'sm') {
-        const media = createMediaElement(ex, `lib-thumb lib-thumb-${size}`);
+        const media = createMediaElement(ex, `lib-thumb lib-thumb-${size}`, { still: 'b' });
         if (media) return media;
         return h('div', { class: `lib-thumb lib-thumb-${size} lib-thumb-empty`, text: (ex.name || '?').slice(0, 1).toUpperCase() });
     }
@@ -324,13 +324,14 @@ export class LibraryUI {
                 currentWeight: existing.currentWeight,
                 increment: getIncrement(existing),
                 notes: existing.notes || '',
-                mediaUrl: effectiveMediaUrl(existing),
-                mediaType: effectiveMediaUrl(existing) ? existing.mediaType || '' : '',
+                mediaUrl: existing.mediaUrl || '',
+                mediaType: existing.mediaType || '',
                 startFrom: store.getStartMode(existing),
                 equipment: getEquipment(existing)
             }
             : { name: preset.name || '', defaultSets: 3, defaultReps: 10, currentWeight: 0, increment: 2.5, notes: '', mediaUrl: '', mediaType: '', startFrom: 'last', equipment: 'barbell' };
-        let mediaNote = existing && isLocalMedia(existing.mediaUrl) ? 'Saved on this device only.' : '';
+        let mediaNote = existing && isLocalMedia(existing.mediaUrl) ? 'Saved on this device only.'
+            : existing && /^(demo|fx|edb):/.test(existing.mediaUrl || '') ? 'Picture you picked earlier.' : '';
         let uploading = false;
 
         this.openSheet(existing ? 'EDIT EXERCISE' : 'NEW EXERCISE', (body, s) => {
@@ -401,7 +402,7 @@ export class LibraryUI {
 
             const urlInput = h('input', {
                 class: 'form-input', type: 'url', inputmode: 'url', placeholder: 'Paste a GIF or video link (https://…)',
-                value: draft.mediaUrl && !isLocalMedia(draft.mediaUrl) ? draft.mediaUrl : '', style: selectable
+                value: draft.mediaUrl && !isLocalMedia(draft.mediaUrl) && !/^(demo|fx|edb):/.test(draft.mediaUrl) ? draft.mediaUrl : '', style: selectable
             });
             body.appendChild(h('div', { class: 'lib-url-row' },
                 urlInput,
