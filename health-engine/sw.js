@@ -3,12 +3,12 @@
  * Enables offline execution and caching for Android PWA installation
  */
 
-const CACHE_NAME = 'ss-tracker-v5.6';
+const CACHE_NAME = 'ss-tracker-v5.7';
 const ASSETS_TO_CACHE = [
     './',
     './index.html',
-    './css/styles.css?v=5.6',
-    './js/app.js?v=5.6',
+    './css/styles.css?v=5.7',
+    './js/app.js?v=5.7',
     './js/store.js',
     './js/scale-dial.js',
     './js/body-analytics.js',
@@ -48,43 +48,54 @@ self.addEventListener('activate', (event) => {
     );
 });
 
+// Network first: always try to get the newest file, so a new release shows up
+// the next time the app opens. Fall back to the cached copy when offline or
+// when the network is too slow (e.g. weak signal in the gym).
+const NETWORK_TIMEOUT_MS = 4000;
+
+function fromNetwork(request) {
+    // 'no-cache' makes the browser check with the server instead of using its own HTTP cache
+    return fetch(request, { cache: 'no-cache' }).then((networkResponse) => {
+        if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+            const copy = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+        }
+        return networkResponse;
+    });
+}
+
+function fromCache(request) {
+    return caches.match(request).then((cached) => {
+        if (cached) return cached;
+        if (request.mode === 'navigate') return caches.match('./index.html');
+        return undefined;
+    });
+}
+
 self.addEventListener('fetch', (event) => {
     // Only cache GET requests
     if (event.request.method !== 'GET') return;
     // Leave other sites (Supabase, ExerciseDB GIFs) to the browser
     if (new URL(event.request.url).origin !== self.location.origin) return;
 
-    event.respondWith(
-        caches.match(event.request).then((cachedResponse) => {
-            if (cachedResponse) {
-                // Return cached response, fetch update in background
-                fetch(event.request).then((networkResponse) => {
-                    if (networkResponse && networkResponse.status === 200) {
-                        caches.open(CACHE_NAME).then((cache) => {
-                            cache.put(event.request, networkResponse);
-                        });
-                    }
-                }).catch(() => {
-                    // Ignore offline network errors
-                });
-                return cachedResponse;
-            }
-
-            return fetch(event.request).then((networkResponse) => {
-                if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== 'basic') {
-                    return networkResponse;
-                }
-                const responseToCache = networkResponse.clone();
-                caches.open(CACHE_NAME).then((cache) => {
-                    cache.put(event.request, responseToCache);
-                });
-                return networkResponse;
-            }).catch(() => {
-                // If offline and request is for page navigation, return cached index.html
-                if (event.request.mode === 'navigate') {
-                    return caches.match('./index.html');
-                }
+    const request = event.request;
+    event.respondWith(new Promise((resolve) => {
+        let settled = false;
+        const useCache = () => fromCache(request).then((cached) => {
+            if (settled) return;
+            if (cached) { settled = true; resolve(cached); }
+        });
+        const timer = setTimeout(useCache, NETWORK_TIMEOUT_MS);
+        fromNetwork(request).then((response) => {
+            clearTimeout(timer);
+            if (!settled) { settled = true; resolve(response); }
+        }).catch(() => {
+            clearTimeout(timer);
+            fromCache(request).then((cached) => {
+                if (settled) return;
+                settled = true;
+                resolve(cached || Response.error());
             });
-        })
-    );
+        });
+    }));
 });
