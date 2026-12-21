@@ -62,6 +62,26 @@ async function readLocalMedia(key) {
     });
 }
 
+// Every GIF/video kept on this device, newest first: [{ ref: 'idb:<key>', type }]
+export async function listLocalMedia() {
+    const db = await openMediaDb();
+    const items = await new Promise((resolve, reject) => {
+        const out = [];
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).openCursor();
+        req.onsuccess = () => {
+            const cur = req.result;
+            if (!cur) { resolve(out); return; }
+            const blob = cur.value;
+            out.push({ ref: `idb:${cur.key}`, type: guessMediaType('', blob && blob.type) });
+            cur.continue();
+        };
+        req.onerror = () => reject(req.error);
+    });
+    const stamp = (ref) => Number((ref.split('_')[1]) || 0);
+    return items.sort((a, b) => stamp(b.ref) - stamp(a.ref));
+}
+
 export function isLocalMedia(url) {
     return String(url || '').startsWith('idb:');
 }
