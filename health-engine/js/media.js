@@ -110,7 +110,6 @@ export function createMediaElement(ex, className = '', options = {}) {
     } else {
         el = document.createElement('img');
         el.alt = `${ex.name} demo`;
-        el.loading = 'lazy';
         el.decoding = 'async';
     }
     el.className = className;
