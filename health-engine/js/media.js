@@ -7,17 +7,20 @@
 import { isExerciseDbMedia, resolveExerciseDbGif } from './exercisedb.js';
 import { isFreeExerciseMedia, freeExerciseFrames } from './freeexercise.js';
 
-import { isDemoMedia, createDemoSvg } from './demos.js';
+import { isDemoMedia, findDemoTemplate, createDemoSvg } from './demos.js';
 
 const FRAME_MS = 1100;
 
 /**
- * What an exercise shows as its demo: exactly what was chosen for it (an upload, a link,
- * a picked picture or a picked animation). Nothing is filled in automatically any more.
+ * What an exercise shows as its demo: whatever was picked for it (an upload, a link, a
+ * picture or a drawing), otherwise the matching shaded drawing with its muscles highlighted.
  */
 export function effectiveMediaUrl(ex) {
     if (!ex) return '';
-    return ex.mediaUrl || '';
+    const url = ex.mediaUrl || '';
+    if (url) return url;
+    const tpl = findDemoTemplate(ex);
+    return tpl ? `demo:${tpl}` : '';
 }
 
 const DB_NAME = 'ss_media_v1';
@@ -92,6 +95,7 @@ export function createMediaElement(ex, className = '', options = {}) {
     const ref = effectiveMediaUrl(ex);
     if (!ref) return null;
     if (isDemoMedia(ref)) return createDemoSvg(ref.slice(5), { className, still: options.still, label: `${ex.name} demo` });
+    if (ref !== ex.mediaUrl) ex = { ...ex, mediaUrl: ref };
     if (isFreeExerciseMedia(ex.mediaUrl)) return createFrameAnimation(ex, className);
     const type = ex.mediaType || guessMediaType(ex.mediaUrl);
     let el;
