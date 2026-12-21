@@ -543,12 +543,22 @@ class Store {
             this.routines = data.routines;
             localStorage.setItem(STORAGE_KEYS.ROUTINES, JSON.stringify(this.routines));
         }
+        let keptLocalMedia = false;
         if (data.exerciseMeta && typeof data.exerciseMeta === 'object') {
             Object.entries(data.exerciseMeta).forEach(([id, meta]) => {
                 if (!this.exercises[id]) return;
-                const next = { ...this.exercises[id] };
+                const prev = this.exercises[id];
+                const next = { ...prev };
                 EXERCISE_META_FIELDS.forEach(f => { delete next[f]; });
-                this.exercises[id] = { ...next, ...meta };
+                const merged = { ...next, ...meta };
+                // A GIF saved on this device only ("idb:") can't be known to another device,
+                // so an older or other copy without it must not wipe it.
+                if (String(prev.mediaUrl || '').startsWith('idb:') && !merged.mediaUrl) {
+                    merged.mediaUrl = prev.mediaUrl;
+                    merged.mediaType = prev.mediaType || '';
+                    keptLocalMedia = true;
+                }
+                this.exercises[id] = merged;
             });
             this.saveExercises();
         }
@@ -556,6 +566,7 @@ class Store {
         if (data.theme === 'dark' || data.theme === 'light') this.settings.theme = data.theme;
         if (data.showExerciseMedia !== undefined) this.settings.showExerciseMedia = data.showExerciseMedia !== false;
         this.saveSettings();
+        return keptLocalMedia;
     }
 
     _touchConfig() {
@@ -577,9 +588,11 @@ class Store {
         const localTime = new Date(this.configUpdatedAt || 0).getTime();
         if (cloudTime > localTime) {
             const before = JSON.stringify(this.getConfigSnapshot());
-            this.applyConfigSnapshot(res.config.data);
+            const keptLocalMedia = this.applyConfigSnapshot(res.config.data);
             this.configUpdatedAt = res.config.updatedAt;
             localStorage.setItem(STORAGE_KEYS.CONFIG_UPDATED_AT, this.configUpdatedAt);
+            // put this device's GIF links back into the cloud copy too
+            if (keptLocalMedia) this._touchConfig();
             // an older copy from another device may predate the plan: add it back
             this.addPureHimPlan();
             return { status: 'ok', changed: before !== JSON.stringify(this.getConfigSnapshot()) };

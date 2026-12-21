@@ -6,7 +6,7 @@
 import { store, getIncrement, getEquipment, getEquipmentLabel, EQUIPMENT_TYPES, TEXT_SCALE_MIN, TEXT_SCALE_MAX } from './store.js';
 import { db } from './db.js';
 import { playClickFeedback } from './audio.js';
-import { createMediaElement, saveLocalMedia, guessMediaType, isLocalMedia, effectiveMediaUrl } from './media.js';
+import { createMediaElement, saveLocalMedia, guessMediaType, isLocalMedia, effectiveMediaUrl, listLocalMedia } from './media.js';
 
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
@@ -310,6 +310,36 @@ export class LibraryUI {
         });
     }
 
+    // GIFs and videos already saved on this phone, to reuse one without uploading again
+    openLocalMediaPicker(onPick) {
+        let items = null;
+        let error = '';
+        const sheet = this.openSheet('GIFS ON THIS PHONE', (body, s) => {
+            if (error) body.appendChild(h('p', { class: 'lib-hint', text: error }));
+            else if (!items) body.appendChild(h('p', { class: 'lib-hint', text: 'Loading…' }));
+            else if (!items.length) body.appendChild(h('p', { class: 'lib-hint', text: 'No GIFs or videos are saved on this phone.' }));
+            else {
+                const usedBy = {};
+                store.getLibraryExercises().forEach(ex => { if (ex.mediaUrl) (usedBy[ex.mediaUrl] = usedBy[ex.mediaUrl] || []).push(ex.name); });
+                body.appendChild(h('p', { class: 'lib-hint', text: 'Every GIF or video you uploaded on this phone. Tap one to use it.' }));
+                const grid = h('div', { class: 'edb-grid' });
+                items.forEach(item => {
+                    const media = createMediaElement({ name: 'Saved GIF', mediaUrl: item.ref, mediaType: item.type }, 'edb-gif');
+                    const used = usedBy[item.ref];
+                    grid.appendChild(h('button', {
+                        class: 'edb-card',
+                        onclick: () => { playClickFeedback(); s.close(); onPick(item); }
+                    }, media, h('span', { class: 'edb-name', text: used ? `Used by ${used.join(', ')}` : 'Not used yet' })));
+                });
+                body.appendChild(grid);
+            }
+            body.appendChild(h('button', { class: 'btn btn-secondary', style: 'margin-top: 10px;', text: 'CANCEL', onclick: () => s.close() }));
+        });
+        listLocalMedia()
+            .then(list => { items = list; sheet.rerender(); })
+            .catch(() => { error = "Couldn't read the GIFs saved on this phone."; sheet.rerender(); });
+    }
+
     // ---------------------------------------------------------------------
     // Exercise editor (create / edit, incl. demo GIF or video)
     // ---------------------------------------------------------------------
@@ -458,6 +488,18 @@ export class LibraryUI {
                 s.rerender();
             });
             body.appendChild(fileInput);
+            body.appendChild(h('button', {
+                class: 'btn btn-secondary', text: '📱 PICK A GIF ALREADY ON THIS PHONE', disabled: uploading,
+                onclick: () => {
+                    playClickFeedback();
+                    this.openLocalMediaPicker((item) => {
+                        draft.mediaUrl = item.ref;
+                        draft.mediaType = item.type;
+                        mediaNote = 'Saved on this device only.';
+                        s.rerender();
+                    });
+                }
+            }));
             body.appendChild(h('button', {
                 class: 'btn btn-secondary', text: uploading ? 'UPLOADING…' : '📁 UPLOAD GIF OR VIDEO', disabled: uploading,
                 onclick: () => { playClickFeedback(); fileInput.click(); }
