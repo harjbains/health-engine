@@ -4832,7 +4832,6 @@ html, body {
 #app {
     min-height: 100vh;
     min-height: 100dvh;
-    overflow-x: clip;
     padding-bottom: calc(74px + var(--safe-bottom));
     padding-left: var(--safe-left);
     padding-right: var(--safe-right);
