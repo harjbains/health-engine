@@ -4744,22 +4744,34 @@ input, select, textarea {
 /* v4.9: original animated exercise demos */
 .demo-svg { display: block; width: 100%; height: 100%; background: #f4f6fb; }
 html[data-theme="dark"] .demo-svg { background: #182030; }
-.demo-svg .dm-limb { fill: none; stroke: #1d2433; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
-.demo-svg .dm-far { stroke: #8a94a6; }
-.demo-svg .dm-torso { stroke-width: 11; }
-.demo-svg .dm-head { fill: #1d2433; }
-html[data-theme="dark"] .demo-svg .dm-limb { stroke: #e8edf5; }
-html[data-theme="dark"] .demo-svg .dm-far { stroke: #7d889c; }
-html[data-theme="dark"] .demo-svg .dm-head { fill: #e8edf5; }
-.demo-svg .dm-plate { fill: #d62828; stroke: #8f1b1b; stroke-width: 2; }
-.demo-svg .dm-bell { fill: #1f5fbf; }
-.demo-svg .dm-prop { fill: #c9d1de; }
-.demo-svg .dm-prop-leg { fill: #aeb8c8; }
-.demo-svg .dm-incline { fill: none; stroke: #c9d1de; stroke-width: 7; stroke-linecap: round; }
-.demo-svg .dm-ground { stroke: #c9d1de; stroke-width: 2; }
-html[data-theme="dark"] .demo-svg .dm-prop, html[data-theme="dark"] .demo-svg .dm-incline { fill: #3a465c; stroke: #3a465c; }
-html[data-theme="dark"] .demo-svg .dm-prop-leg { fill: #2e384b; }
+/* v5.5: shaded figure with the working muscles highlighted */
+.demo-svg .dm-body { stroke: #4f5b70; stroke-width: 0.7; stroke-linejoin: round; }
+.demo-svg .dm-veil { fill: #1d2738; opacity: 0.3; }
+.demo-svg .dm-muscle { opacity: 0.95; }
+.demo-svg .dm-hair { fill: #39445a; }
+.demo-svg .dm-ear { fill: #a8b4c6; }
+.demo-svg .dm-nose { stroke: #4f5b70; stroke-width: 0.5; }
+.demo-svg .dm-plate { fill: #2f3a4d; stroke: #1b2333; stroke-width: 1.2; }
+.demo-svg .dm-plate-ring { fill: none; stroke: #4d5a70; stroke-width: 1.4; }
+.demo-svg .dm-hub { fill: #d5dbe5; }
+.demo-svg .dm-bell { fill: #2f3a4d; stroke: #1b2333; stroke-width: 1; stroke-linejoin: round; }
+.demo-svg .dm-bell-face { fill: #46526a; }
+.demo-svg .dm-pad { stroke: #232c3c; stroke-width: 0.6; }
+.demo-svg .dm-prop-leg { fill: #9aa5b6; }
+.demo-svg .dm-strut { fill: none; stroke: #9aa5b6; stroke-width: 3; stroke-linecap: round; }
+.demo-svg .dm-incline { fill: none; stroke-width: 7; stroke-linecap: round; }
+.demo-svg .dm-box { fill: #c3ccd9; stroke: #9aa5b6; stroke-width: 0.8; }
+.demo-svg .dm-box-top { fill: #9aa5b6; }
+.demo-svg .dm-floor { fill: #e6eaf2; }
+.demo-svg .dm-ground { stroke: #c9d1de; stroke-width: 1.5; }
+.demo-svg .dm-dot1 { fill: #ef4a37; }
+.demo-svg .dm-dot2 { fill: #ffa04a; }
+.demo-svg .dm-legend-text { font: 600 8px -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; fill: #4a5568; }
+html[data-theme="dark"] .demo-svg .dm-floor { fill: #1f293b; }
 html[data-theme="dark"] .demo-svg .dm-ground { stroke: #3a465c; }
+html[data-theme="dark"] .demo-svg .dm-box { fill: #3a465c; stroke: #4d5a70; }
+html[data-theme="dark"] .demo-svg .dm-legend-text { fill: #c5cfdd; }
+html[data-theme="dark"] .demo-svg .dm-plate, html[data-theme="dark"] .demo-svg .dm-bell { stroke: #8a96aa; }
 .lib-thumb.demo-svg { padding: 0; }
 .lib-ex-row .lib-thumb.demo-svg { width: 52px; height: 52px; }
 .demo-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
