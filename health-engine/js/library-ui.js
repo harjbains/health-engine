@@ -7,9 +7,6 @@ import { store, getIncrement, getEquipment, getEquipmentLabel, EQUIPMENT_TYPES, 
 import { db } from './db.js';
 import { playClickFeedback } from './audio.js';
 import { createMediaElement, saveLocalMedia, guessMediaType, isLocalMedia, effectiveMediaUrl } from './media.js';
-import { DEMO_TEMPLATES, createDemoSvg, demoRef, isDemoMedia, findDemoTemplate } from './demos.js';
-import { isExerciseDbMedia } from './exercisedb.js';
-import { searchFreeExercises, findFreeExerciseMatch, freeExerciseRef, freeExerciseFrames, isFreeExerciseMedia } from './freeexercise.js';
 
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
@@ -78,7 +75,7 @@ export class LibraryUI {
     }
 
     thumb(ex, size = 'sm') {
-        const media = createMediaElement(ex, `lib-thumb lib-thumb-${size}`, { still: 'b' });
+        const media = createMediaElement(ex, `lib-thumb lib-thumb-${size}`);
         if (media) return media;
         return h('div', { class: `lib-thumb lib-thumb-${size} lib-thumb-empty`, text: (ex.name || '?').slice(0, 1).toUpperCase() });
     }
@@ -155,7 +152,7 @@ export class LibraryUI {
             this.thumb(ex),
             h('span', { class: 'lib-ex-text' },
                 h('span', { class: 'lib-ex-name', text: ex.name }),
-                h('span', { class: 'lib-ex-detail', text: detail + (effectiveMediaUrl(ex) ? '' : ' • no demo') })
+                h('span', { class: 'lib-ex-detail', text: detail })
             ),
             h('span', { class: 'lib-ex-chevron', text: rightLabel || '›' })
         );
@@ -314,137 +311,6 @@ export class LibraryUI {
     }
 
     // ---------------------------------------------------------------------
-    // Exercise pictures (Free Exercise DB: start and end photos, shown alternating)
-    // ---------------------------------------------------------------------
-
-    openDemoPicker(onPick) {
-        this.openSheet('CHOOSE A DEMO', (body, s) => {
-            const grid = h('div', { class: 'edb-grid' });
-            Object.entries(DEMO_TEMPLATES).forEach(([id, tpl]) => {
-                grid.appendChild(h('button', {
-                    class: 'edb-card',
-                    onclick: () => { playClickFeedback(); s.close(); onPick(id); }
-                }, createDemoSvg(id, { className: 'edb-gif' }), h('span', { class: 'edb-name', text: tpl.label })));
-            });
-            body.appendChild(grid);
-            body.appendChild(h('button', { class: 'btn btn-secondary', style: 'margin-top: 10px;', text: 'CANCEL', onclick: () => s.close() }));
-        });
-    }
-
-    openPicturePicker(name, equipment, onPick) {
-        let query = String(name || '').trim();
-        let results = [];
-        let status = 'Loading…';
-        const run = async (sheet) => {
-            try {
-                results = query.trim() ? (await searchFreeExercises(query, equipment)).slice(0, 40) : [];
-                status = !query.trim() ? 'Type an exercise name to search.' : results.length ? '' : 'No matches. Try fewer words, e.g. "curl".';
-            } catch (e) {
-                console.warn('Exercise list failed to load:', e);
-                results = [];
-                status = "Couldn't load the exercise list. Check your connection and try again.";
-            }
-            renderResults(sheet);
-        };
-        let grid = null;
-        let statusEl = null;
-        const renderResults = (s) => {
-            if (!grid || !document.body.contains(grid)) return;
-            statusEl.textContent = status;
-            statusEl.style.display = status ? '' : 'none';
-            grid.innerHTML = '';
-            results.forEach(item => {
-                const img = h('img', { class: 'edb-gif', alt: item.name, loading: 'lazy', decoding: 'async' });
-                img.src = freeExerciseFrames(item.id)[0];
-                img.addEventListener('error', () => img.classList.add('media-broken'));
-                grid.appendChild(h('button', {
-                    class: 'edb-card',
-                    onclick: () => { playClickFeedback(); s.close(); onPick(item); }
-                }, img, h('span', { class: 'edb-name', text: item.name })));
-            });
-        };
-        let timer = null;
-        const sheet = this.openSheet('FIND A PICTURE', (body, s) => {
-            const input = h('input', {
-                class: 'form-input', type: 'search', placeholder: 'e.g. dumbbell curl', value: query,
-                style: 'user-select: text; -webkit-user-select: text; margin-bottom: 8px;'
-            });
-            input.addEventListener('input', () => {
-                query = input.value;
-                clearTimeout(timer);
-                timer = setTimeout(() => run(s), 200);
-            });
-            input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
-            body.appendChild(input);
-            statusEl = h('p', { class: 'lib-hint', text: status });
-            body.appendChild(statusEl);
-            grid = h('div', { class: 'edb-grid' });
-            body.appendChild(grid);
-            renderResults(s);
-            body.appendChild(h('p', { class: 'lib-hint edb-credit', text: 'Pictures from Free Exercise DB (github.com/yuhonas/free-exercise-db), for personal use.' }));
-            body.appendChild(h('button', { class: 'btn btn-secondary', text: 'CANCEL', onclick: () => s.close() }));
-        });
-        run(sheet);
-    }
-
-    openDemoFinder(onDone) {
-        const needsPicture = (ex) => !ex.mediaUrl || isExerciseDbMedia(ex.mediaUrl);
-        const list = store.getLibraryExercises().filter(needsPicture);
-        const picks = {};   // exerciseId -> item | null (none found) | undefined (looking)
-        let saved = 0;
-        let loadError = '';
-        const sheet = this.openSheet('FIND PICTURES', (body, s) => {
-            body.appendChild(h('p', { class: 'lib-hint', text: 'Best matches from Free Exercise DB. Tap USE to keep one, or CHANGE to pick another.' }));
-            if (loadError) body.appendChild(h('p', { class: 'lib-hint', text: loadError }));
-            const left = list.filter(ex => needsPicture(store.getExercise(ex.id) || {}));
-            if (!left.length) body.appendChild(h('p', { class: 'lib-hint', text: 'Every exercise has a picture now.' }));
-            const apply = (ex, item) => {
-                store.saveExerciseDetails(ex.id, { mediaUrl: freeExerciseRef(item.id), mediaType: 'image' });
-                saved++;
-            };
-            left.forEach(ex => {
-                const pick = picks[ex.id];
-                let thumb;
-                if (pick) {
-                    thumb = h('img', { class: 'lib-thumb lib-thumb-md', alt: pick.name });
-                    thumb.src = freeExerciseFrames(pick.id)[0];
-                } else {
-                    thumb = h('div', { class: 'lib-thumb lib-thumb-md lib-thumb-empty', text: pick === undefined ? '…' : '?' });
-                }
-                const had = isExerciseDbMedia(ex.mediaUrl) ? ' (replaces ExerciseDB GIF)' : '';
-                body.appendChild(h('div', { class: 'edb-row' }, thumb,
-                    h('span', { class: 'lib-ex-text' },
-                        h('span', { class: 'lib-ex-name', text: ex.name }),
-                        h('span', { class: 'lib-ex-detail', text: (pick ? pick.name : pick === undefined ? 'Looking…' : 'No match found') + (pick ? had : '') })),
-                    h('span', { class: 'edb-row-actions' },
-                        pick ? h('button', { class: 'lib-edit-btn', text: 'USE', onclick: () => { playClickFeedback(); apply(ex, pick); s.rerender(); } }) : null,
-                        h('button', {
-                            class: 'lib-edit-btn edb-change', text: pick ? 'CHANGE' : 'SEARCH',
-                            onclick: () => { playClickFeedback(); this.openPicturePicker(ex.name, getEquipment(ex), (item) => { apply(ex, item); s.rerender(); }); }
-                        }))
-                ));
-            });
-            const ready = left.filter(ex => picks[ex.id]);
-            if (ready.length > 1) {
-                body.appendChild(h('button', {
-                    class: 'btn btn-secondary', style: 'margin-top: 12px;', text: `USE ALL ${ready.length} MATCHES`,
-                    onclick: () => { playClickFeedback(); ready.forEach(ex => apply(ex, picks[ex.id])); s.rerender(); }
-                }));
-            }
-            body.appendChild(h('p', { class: 'lib-hint edb-credit', text: 'Pictures from Free Exercise DB (github.com/yuhonas/free-exercise-db), for personal use.' }));
-            body.appendChild(h('button', { class: 'btn btn-primary', style: 'margin-top: 12px;', text: 'DONE', onclick: () => s.close() }));
-        }, { onClose: () => { if (saved) this.app.refreshAfterLibraryChange(); if (onDone) onDone(); } });
-
-        (async () => {
-            for (const ex of list) {
-                try { picks[ex.id] = await findFreeExerciseMatch(ex, getEquipment(ex)); }
-                catch (e) { picks[ex.id] = null; loadError = "Couldn't load the exercise list. Check your connection and try again."; }
-            }
-            if (document.body.contains(sheet.el)) sheet.rerender();
-        })();
-    }
-
-    // ---------------------------------------------------------------------
     // Exercise editor (create / edit, incl. demo GIF or video)
     // ---------------------------------------------------------------------
 
@@ -458,15 +324,13 @@ export class LibraryUI {
                 currentWeight: existing.currentWeight,
                 increment: getIncrement(existing),
                 notes: existing.notes || '',
-                mediaUrl: existing.mediaUrl || '',
-                mediaType: existing.mediaType || '',
+                mediaUrl: effectiveMediaUrl(existing),
+                mediaType: effectiveMediaUrl(existing) ? existing.mediaType || '' : '',
                 startFrom: store.getStartMode(existing),
                 equipment: getEquipment(existing)
             }
             : { name: preset.name || '', defaultSets: 3, defaultReps: 10, currentWeight: 0, increment: 2.5, notes: '', mediaUrl: '', mediaType: '', startFrom: 'last', equipment: 'barbell' };
-        let mediaNote = existing && isLocalMedia(existing.mediaUrl) ? 'Saved on this device only.'
-            : existing && isExerciseDbMedia(existing.mediaUrl) ? 'GIF from ExerciseDB.'
-            : existing && isFreeExerciseMedia(existing.mediaUrl) ? 'Picture from Free Exercise DB.' : '';
+        let mediaNote = existing && isLocalMedia(existing.mediaUrl) ? 'Saved on this device only.' : '';
         let uploading = false;
 
         this.openSheet(existing ? 'EDIT EXERCISE' : 'NEW EXERCISE', (body, s) => {
@@ -534,24 +398,10 @@ export class LibraryUI {
             }
             body.appendChild(previewBox);
             if (mediaNote) body.appendChild(h('p', { class: 'lib-hint', text: mediaNote }));
-            else if (!draft.mediaUrl && effectiveMediaUrl(previewEx)) body.appendChild(h('p', { class: 'lib-hint', text: 'Showing the matching animated demo. Choose another below, or add your own GIF.' }));
-
-            body.appendChild(h('button', {
-                class: 'btn btn-secondary', text: '🎬 CHOOSE ANIMATED DEMO',
-                onclick: () => {
-                    playClickFeedback();
-                    this.openDemoPicker((tpl) => {
-                        draft.mediaUrl = demoRef(tpl);
-                        draft.mediaType = 'image';
-                        mediaNote = `Animated demo: ${DEMO_TEMPLATES[tpl].label}.`;
-                        s.rerender();
-                    });
-                }
-            }));
 
             const urlInput = h('input', {
                 class: 'form-input', type: 'url', inputmode: 'url', placeholder: 'Paste a GIF or video link (https://…)',
-                value: draft.mediaUrl && !isLocalMedia(draft.mediaUrl) && !isExerciseDbMedia(draft.mediaUrl) && !isFreeExerciseMedia(draft.mediaUrl) ? draft.mediaUrl : '', style: selectable
+                value: draft.mediaUrl && !isLocalMedia(draft.mediaUrl) ? draft.mediaUrl : '', style: selectable
             });
             body.appendChild(h('div', { class: 'lib-url-row' },
                 urlInput,
@@ -613,7 +463,7 @@ export class LibraryUI {
             }));
             if (draft.mediaUrl) {
                 body.appendChild(h('button', {
-                    class: 'btn btn-secondary lib-danger-text', text: findDemoTemplate({ id: existing ? existing.id : '', name: draft.name }) ? 'USE THE AUTOMATIC DEMO' : 'REMOVE DEMO',
+                    class: 'btn btn-secondary lib-danger-text', text: 'REMOVE DEMO',
                     onclick: () => { draft.mediaUrl = ''; draft.mediaType = ''; mediaNote = ''; s.rerender(); }
                 }));
             }

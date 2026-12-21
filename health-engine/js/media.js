@@ -4,26 +4,22 @@
  * is kept in this device's IndexedDB and referenced as "idb:<key>".
  */
 
-import { isExerciseDbMedia, resolveExerciseDbGif } from './exercisedb.js';
-import { isFreeExerciseMedia, freeExerciseFrames } from './freeexercise.js';
-
-import { isDemoMedia, findDemoTemplate, createDemoSvg } from './demos.js';
-
-const FRAME_MS = 1100;
+import { isExerciseDbMedia } from './exercisedb.js';
+import { isFreeExerciseMedia } from './freeexercise.js';
 
 /**
- * What an exercise shows as its demo: its own upload or link if it has one, otherwise the
- * matching animated illustration. Older ExerciseDB GIFs and photos give way to the illustration.
+ * What an exercise shows as its demo: only its own upload or link. The old animated
+ * figures ("demo:"), ExerciseDB GIFs and Free Exercise DB photos are no longer shown.
  */
+export function isRetiredMedia(url) {
+    const u = String(url || '');
+    return u.startsWith('demo:') || isFreeExerciseMedia(u) || isExerciseDbMedia(u);
+}
+
 export function effectiveMediaUrl(ex) {
     if (!ex) return '';
     const url = ex.mediaUrl || '';
-    if (isDemoMedia(url)) return url;
-    if (!url || isFreeExerciseMedia(url) || isExerciseDbMedia(url)) {
-        const tpl = findDemoTemplate(ex);
-        if (tpl) return `demo:${tpl}`;
-    }
-    return url;
+    return isRetiredMedia(url) ? '' : url;
 }
 
 const DB_NAME = 'ss_media_v1';
@@ -72,7 +68,6 @@ export function isLocalMedia(url) {
 // Resolves a stored media reference to something an <img>/<video> can show
 export async function resolveMediaSrc(url) {
     if (!url) return '';
-    if (isExerciseDbMedia(url)) return resolveExerciseDbGif(url);
     if (!isLocalMedia(url)) return url;
     if (objectUrlCache.has(url)) return objectUrlCache.get(url);
     const blob = await readLocalMedia(url.slice(4));
@@ -94,12 +89,9 @@ export function guessMediaType(url, mimeType = '') {
  * Builds an <img> or looping muted <video> for an exercise's demo.
  * Returns null when the exercise has no demo.
  */
-export function createMediaElement(ex, className = '', options = {}) {
+export function createMediaElement(ex, className = '') {
     const ref = effectiveMediaUrl(ex);
     if (!ref) return null;
-    if (isDemoMedia(ref)) return createDemoSvg(ref.slice(5), { className, still: options.still, label: `${ex.name} demo` });
-    if (ref !== ex.mediaUrl) ex = { ...ex, mediaUrl: ref };
-    if (isFreeExerciseMedia(ex.mediaUrl)) return createFrameAnimation(ex, className);
     const type = ex.mediaType || guessMediaType(ex.mediaUrl);
     let el;
     if (type === 'video') {
@@ -131,32 +123,5 @@ export function createMediaElement(ex, className = '', options = {}) {
             if (p && typeof p.catch === 'function') p.catch(() => {});
         }
     }).catch(() => el.classList.add('media-broken'));
-    return el;
-}
-
-// Start and end photos shown in turn, so the move reads like a short animation
-function createFrameAnimation(ex, className) {
-    const frames = freeExerciseFrames(ex.mediaUrl);
-    const el = document.createElement('img');
-    el.alt = `${ex.name} demo`;
-    el.decoding = 'async';
-    el.className = className;
-    if (!frames.length) { el.classList.add('media-broken'); return el; }
-    el.addEventListener('error', () => el.classList.add('media-broken'));
-    el.src = frames[0];
-    const next = new Image();
-    next.src = frames[1];
-    let i = 0;
-    let seen = false;
-    let ticks = 0;
-    const timer = setInterval(() => {
-        ticks++;
-        if (el.isConnected) seen = true;
-        else if (seen || ticks > 20) { clearInterval(timer); return; }
-        else return;
-        if (!next.complete || !next.naturalWidth) return;
-        i = 1 - i;
-        el.src = frames[i];
-    }, FRAME_MS);
     return el;
 }
