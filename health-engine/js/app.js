@@ -28,7 +28,7 @@ import {
 } from './body-analytics.js';
 
 // App version shown in the header and Settings. Update with: node bump.cjs <version>
-export const APP_VERSION = '5.6';
+export const APP_VERSION = '5.7';
 
 const CORE_PROGRESS_EXERCISES = ['squat', 'bench_press', 'overhead_press', 'deadlift'];
 
@@ -3044,13 +3044,46 @@ class App {
     // =========================================================================
 
     registerServiceWorker() {
-        if ('serviceWorker' in navigator) {
-            window.addEventListener('load', () => {
-                navigator.serviceWorker.register('./sw.js').catch(err => {
-                    console.log('SW registration not available or running on non-HTTPS/localhost');
-                });
+        if (!('serviceWorker' in navigator)) return;
+        // A home screen app on iPhone is usually resumed rather than reopened, so it never
+        // reloads by itself. Ask for a new version every time it comes to the front, and
+        // reload as soon as a new one has taken over (unless a workout is in progress).
+        const hadController = !!navigator.serviceWorker.controller;
+        let updatePending = false;
+        let reloading = false;
+
+        const applyUpdate = () => {
+            if (!updatePending || reloading) return;
+            if (document.visibilityState !== 'visible') return;
+            if (store.getActiveWorkout()) return; // wait until the workout is finished
+            reloading = true;
+            window.location.reload();
+        };
+        this.applyPendingUpdate = applyUpdate;
+
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+            if (!hadController) return; // first install, nothing new to show
+            updatePending = true;
+            applyUpdate();
+        });
+
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+            let lastCheck = Date.now();
+            const checkForUpdate = () => {
+                if (Date.now() - lastCheck < 15000) return;
+                lastCheck = Date.now();
+                reg.update().catch(() => {});
+            };
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState !== 'visible') return;
+                applyUpdate();
+                checkForUpdate();
             });
-        }
+            window.addEventListener('focus', checkForUpdate);
+            window.addEventListener('online', checkForUpdate);
+        }).catch(() => {
+            console.log('SW registration not available or running on non-HTTPS/localhost');
+        });
     }
 }
 
