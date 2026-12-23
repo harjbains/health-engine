@@ -173,6 +173,31 @@ assert(describeSide(computeLoading(96).perSide) === '25 + 10 + 2.5 + 0.5', '96 k
 assert(computeLoading(20).perSide.length === 0, '20 kg is the empty bar');
 assert(computeLoading(23).exact && describeSide(computeLoading(23).perSide) === '1 + 0.5', 'Micro plates cover small jumps');
 
+// Ending a workout early
+store.resetAllData(false);
+store.startWorkout('A');
+const early = store.getActiveWorkout();
+const [startedId, untouchedId] = early.exercises.map(e => e.exerciseId);
+const startedWeight = early.exercises[0].weight;
+const untouchedWeight = store.getSuggestedWeight(untouchedId).suggestedWeight;
+store.recordCurrentSet(early.exercises[0].sets[0].targetReps, startedWeight);
+const savedEarly = store.finishActiveWorkout();
+assert(savedEarly.exercises.length === 1 && savedEarly.exercises[0].sets.length === 1, 'Ending early saves only the logged sets');
+assert(store.getExercise(startedId).consecutiveFailures === 0, 'Ending early is not counted as a failed session');
+assert(store.getSuggestedWeight(startedId).suggestedWeight === startedWeight, 'A part-done exercise repeats its weight');
+assert(store.getSuggestedWeight(untouchedId).suggestedWeight === untouchedWeight, 'An exercise not started keeps its weight');
+
+store.startWorkout('A');
+const missed = store.getActiveWorkout().exercises[0].sets[0];
+store.recordCurrentSet(missed.targetReps - 2, missed.weight);
+store.finishActiveWorkout();
+assert(store.getExercise(startedId).consecutiveFailures === 1, 'Missed reps still count as a failed session when ending early');
+
+store.startWorkout('A');
+const countBefore = store.getSessions().length;
+assert(store.finishActiveWorkout() === null && store.getSessions().length === countBefore, 'A workout with nothing logged is not saved');
+assert(store.getActiveWorkout() === null, 'No workout is left open');
+
 if (failed) {
     console.error(`\n${failed} test(s) failed`);
     process.exit(1);

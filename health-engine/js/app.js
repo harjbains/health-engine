@@ -28,7 +28,7 @@ import {
 } from './body-analytics.js';
 
 // App version shown in the header and Settings. Update with: node bump.cjs <version>
-export const APP_VERSION = '6.1';
+export const APP_VERSION = '6.2';
 
 const CORE_PROGRESS_EXERCISES = ['squat', 'bench_press', 'overhead_press', 'deadlift'];
 
@@ -354,9 +354,20 @@ class App {
             this.navigateExercise(1);
         });
 
-        document.getElementById('btn-finish-workout').addEventListener('click', () => {
+        ['btn-end-workout', 'btn-finish-workout', 'btn-home-end'].forEach(id => {
+            document.getElementById(id).addEventListener('click', () => {
+                playClickFeedback();
+                this.openEndWorkoutModal();
+            });
+        });
+        document.getElementById('btn-end-save').addEventListener('click', () => {
             playClickFeedback();
-            this.openFinishSummaryModal();
+            this.confirmFinishWorkout();
+            this.showToast('Workout saved');
+        });
+        document.getElementById('btn-end-discard').addEventListener('click', () => {
+            playClickFeedback();
+            this.discardWorkout();
         });
 
         document.getElementById('btn-confirm-save-finish').addEventListener('click', () => {
@@ -582,6 +593,7 @@ class App {
         if (inProgress === routine.id) startBtn.textContent = 'Resume Workout';
         else if (n === 0) startBtn.textContent = 'Add Exercises';
         else startBtn.textContent = `Start ${routine.name}`;
+        document.getElementById('btn-home-end').style.display = inProgress === routine.id ? '' : 'none';
 
         this.renderHomeWeight();
 
@@ -1679,7 +1691,35 @@ class App {
         this.openModal('modal-finish-summary');
     }
 
+    // End at any point: save what was logged, or throw the whole workout away
+    openEndWorkoutModal() {
+        const active = store.getActiveWorkout();
+        if (!active) return;
+        const working = active.exercises.flatMap(ex => ex.sets.filter(s => !s.isWarmup));
+        const done = working.filter(s => s.completed).length;
+        const summary = document.getElementById('end-workout-summary');
+        if (done === 0) {
+            summary.textContent = 'You have not logged any working sets, so there is nothing to save.';
+        } else if (done === working.length) {
+            summary.textContent = `You logged all ${done} sets.`;
+        } else {
+            summary.textContent = `You logged ${done} of ${working.length} sets. Saving keeps those and leaves out the rest.`;
+        }
+        document.getElementById('btn-end-save').style.display = done === 0 ? 'none' : '';
+        this.openModal('modal-end-workout');
+    }
+
+    discardWorkout() {
+        this.stopRestTimer();
+        this.setRestBar(false);
+        store.clearActiveWorkout();
+        this.closeModal('modal-end-workout');
+        this.renderView('home');
+        this.showToast('Workout discarded');
+    }
+
     confirmFinishWorkout() {
+        this.closeModal('modal-end-workout');
         this.stopRestTimer();
         this.setRestBar(false);
         this.homeRoutineId = null;
