@@ -1633,41 +1633,71 @@ p {
    BODY MODE SWITCHER, TRENDS, AUTO-ZOOMED CHART & COMPARISON TIMELINE
    ========================================================================== */
 
-.body-mode-switcher {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
-    background: var(--bg-card);
-    border: 2px solid var(--border-color);
-    border-radius: 12px;
-    padding: 4px;
-    margin-bottom: 10px;
+/* The scale and the graph sit side by side; only the current one is laid out
+   until a swipe starts. The pager reaches the screen edges (the -16px cancels
+   .view-container's padding) so pages slide fully off screen. */
+.body-pager {
+    margin: 0 -16px;
+    overflow: hidden;
+    touch-action: pan-y;
 }
 
-.body-mode-btn {
+.body-pager-track {
+    display: flex;
+    align-items: flex-start;
+}
+
+.body-pager.settling .body-pager-track {
+    transition: transform 0.26s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+.body-pager.moving {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.body-pager-dots {
+    display: flex;
+    justify-content: center;
+    margin: -8px 0 0;
+}
+
+.body-pager-dot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 30px;
+    padding: 0;
     background: transparent;
     border: none;
-    border-radius: 9px;
-    color: var(--text-muted);
-    font-family: inherit;
-    font-size: calc(13px * var(--ts, 1));
-    font-weight: 900;
-    letter-spacing: 0.4px;
-    padding: 10px 8px;
     cursor: pointer;
-    transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.body-mode-btn.active {
+.body-pager-dot::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--text-dim);
+    opacity: 0.55;
+    transition: width 0.2s ease, background-color 0.2s ease;
+}
+
+.body-pager-dot.active::before {
+    width: 22px;
     background: var(--accent-blue);
-    color: #000000;
-    box-shadow: 0 2px 10px rgba(56, 189, 248, 0.3);
+    opacity: 1;
 }
 
 .body-subpanel {
     display: none;
+    flex: 0 0 100%;
+    min-width: 0;
+    padding: 0 16px;
 }
 
+.body-pager.moving .body-subpanel,
 .body-subpanel.active {
     display: block;
 }
@@ -2059,7 +2089,10 @@ p {
     display: block;
     width: 100%;
     height: 220px;
-    touch-action: none;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
     cursor: crosshair;
 }
 
@@ -3514,7 +3547,6 @@ html[data-theme="light"] .btn-complete-set,
 html[data-theme="light"] .btn-chip.active,
 html[data-theme="light"] .btn-apply-suggested,
 html[data-theme="light"] .body-unit-pill.active,
-html[data-theme="light"] .body-mode-btn.active,
 html[data-theme="light"] .body-tf-pill.active,
 html[data-theme="light"] .body-vt-btn.active,
 html[data-theme="light"] .btn-full-ctrl.active {
