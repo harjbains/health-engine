@@ -313,6 +313,7 @@ export class LibraryUI {
     // GIFs and videos already saved on this phone, to reuse one without uploading again
     openLocalMediaPicker(onPick) {
         let items = null;
+        let showOld = false;
         let error = '';
         const sheet = this.openSheet('GIFS ON THIS PHONE', (body, s) => {
             if (error) body.appendChild(h('p', { class: 'lib-hint', text: error }));
@@ -321,9 +322,11 @@ export class LibraryUI {
             else {
                 const usedBy = {};
                 store.getLibraryExercises().forEach(ex => { if (ex.mediaUrl) (usedBy[ex.mediaUrl] = usedBy[ex.mediaUrl] || []).push(ex.name); });
-                body.appendChild(h('p', { class: 'lib-hint', text: 'Every GIF or video you uploaded on this phone. Tap one to use it.' }));
+                body.appendChild(h('p', { class: 'lib-hint', text: 'GIFs and videos you uploaded on this phone. Tap one to use it.' }));
                 const grid = h('div', { class: 'edb-grid' });
-                items.forEach(item => {
+                const old = items.filter(i => i.savedAt < store.getImagesClearedAt() && !usedBy[i.ref]);
+                const shown = showOld ? items : items.filter(i => !old.includes(i));
+                shown.forEach(item => {
                     const media = createMediaElement({ name: 'Saved GIF', mediaUrl: item.ref, mediaType: item.type }, 'edb-gif');
                     const used = usedBy[item.ref];
                     grid.appendChild(h('button', {
@@ -332,6 +335,12 @@ export class LibraryUI {
                     }, media, h('span', { class: 'edb-name', text: used ? `Used by ${used.join(', ')}` : 'Not used yet' })));
                 });
                 body.appendChild(grid);
+                if (old.length && !showOld) {
+                    body.appendChild(h('button', {
+                        class: 'btn btn-secondary', style: 'margin-top: 10px;', text: `SHOW ${old.length} REMOVED EARLIER`,
+                        onclick: () => { playClickFeedback(); showOld = true; s.rerender(); }
+                    }));
+                }
             }
             body.appendChild(h('button', { class: 'btn btn-secondary', style: 'margin-top: 10px;', text: 'CANCEL', onclick: () => s.close() }));
         });
@@ -363,6 +372,7 @@ export class LibraryUI {
         let mediaNote = existing && isLocalMedia(existing.mediaUrl) ? 'Saved on this device only.'
             : existing && /^(demo|fx|edb):/.test(existing.mediaUrl || '') ? 'Picture you picked earlier.' : '';
         let uploading = false;
+        let mediaTouched = false; // only an image the user changed here is ever saved
 
         this.openSheet(existing ? 'EDIT EXERCISE' : 'NEW EXERCISE', (body, s) => {
             const field = (label, input, hint) => h('div', { class: 'form-group' },
@@ -429,6 +439,7 @@ export class LibraryUI {
             }
             body.appendChild(previewBox);
             if (mediaNote) body.appendChild(h('p', { class: 'lib-hint', text: mediaNote }));
+            if (draft.mediaUrl) body.appendChild(h('p', { class: 'lib-hint', text: '🔒 Protected. Only you can replace or remove it here.' }));
 
             const urlInput = h('input', {
                 class: 'form-input', type: 'url', inputmode: 'url', placeholder: 'Paste a GIF or video link (https://…)',
@@ -446,6 +457,7 @@ export class LibraryUI {
                         }
                         draft.mediaUrl = url;
                         draft.mediaType = guessMediaType(url);
+                        mediaTouched = true;
                         mediaNote = '';
                         s.rerender();
                     }
@@ -461,7 +473,6 @@ export class LibraryUI {
                     return;
                 }
                 uploading = true;
-                draft.mediaUrl = '';
                 s.rerender();
                 const mediaType = guessMediaType(file.name, file.type);
                 let url = '';
@@ -483,8 +494,12 @@ export class LibraryUI {
                     }
                 }
                 uploading = false;
-                draft.mediaUrl = url;
-                draft.mediaType = url ? mediaType : '';
+                // a failed upload leaves the current image as it was
+                if (url) {
+                    draft.mediaUrl = url;
+                    draft.mediaType = mediaType;
+                    mediaTouched = true;
+                }
                 s.rerender();
             });
             body.appendChild(fileInput);
@@ -495,6 +510,7 @@ export class LibraryUI {
                     this.openLocalMediaPicker((item) => {
                         draft.mediaUrl = item.ref;
                         draft.mediaType = item.type;
+                        mediaTouched = true;
                         mediaNote = 'Saved on this device only.';
                         s.rerender();
                     });
@@ -507,7 +523,7 @@ export class LibraryUI {
             if (draft.mediaUrl) {
                 body.appendChild(h('button', {
                     class: 'btn btn-secondary lib-danger-text', text: 'REMOVE DEMO',
-                    onclick: () => { draft.mediaUrl = ''; draft.mediaType = ''; mediaNote = ''; s.rerender(); }
+                    onclick: () => { draft.mediaUrl = ''; draft.mediaType = ''; mediaTouched = true; mediaNote = ''; s.rerender(); }
                 }));
             }
 
@@ -523,7 +539,17 @@ export class LibraryUI {
                     }
                     let saved;
                     if (existing) {
-                        saved = store.saveExerciseDetails(existing.id, draft);
+                        const current = (store.getExercise(existing.id) || {}).mediaUrl || '';
+                        const fields = { ...draft };
+                        if (!mediaTouched || draft.mediaUrl === current) {
+                            delete fields.mediaUrl;
+                            delete fields.mediaType;
+                        } else if (current && !confirm(draft.mediaUrl
+                            ? `Replace the image for ${existing.name}?`
+                            : `Remove the image from ${existing.name}?`)) {
+                            return;
+                        }
+                        saved = store.saveExerciseDetails(existing.id, fields);
                     } else {
                         saved = store.createExercise(draft);
                     }

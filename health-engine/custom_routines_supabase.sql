@@ -42,6 +42,7 @@ drop policy if exists "Exercise media upload" on storage.objects;
 create policy "Exercise media upload" on storage.objects
   for insert to anon, authenticated with check (bucket_id = 'exercise-media');
 
+-- Uploaded files are protected: the app can add and show them, but there is no policy that
+-- lets it replace or delete one. Only you can, from the Supabase dashboard.
 drop policy if exists "Exercise media update" on storage.objects;
-create policy "Exercise media update" on storage.objects
-  for update to anon, authenticated using (bucket_id = 'exercise-media');
+drop policy if exists "Exercise media delete" on storage.objects;

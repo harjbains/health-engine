@@ -350,7 +350,7 @@ export const db = {
         const path = `${exerciseId || 'exercise'}/${Date.now()}.${ext}`;
         const { error } = await sb.storage.from('exercise-media').upload(path, file, {
             contentType: file.type || undefined,
-            upsert: true,
+            upsert: false, // never write over a file that is already there
             cacheControl: '31536000'
         });
         if (error) return { status: 'error', error: error.message };
