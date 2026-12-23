@@ -3871,6 +3871,11 @@ html.text-scaled-big .fx-stats {
     height: calc(80px * min(var(--ts, 1), 1.3));
 }
 
+/* Room for the End workout link under Resume */
+#view-home .fx-dock-spacer {
+    height: calc(130px * min(var(--ts, 1), 1.3));
+}
+
 .fx-dock-spacer-tall {
     height: calc(170px * min(var(--ts, 1), 1.3));
 }
@@ -4170,6 +4175,33 @@ html[data-theme="dark"] .fx-demo {
     color: var(--text-muted);
 }
 
+.fx-round.fx-round-end {
+    color: var(--accent-red);
+    font-size: calc(15px * min(var(--ts, 1), 1.25));
+    font-weight: 800;
+}
+
+.fx-end-link {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 6px;
+    border: none;
+    background: none;
+    color: var(--accent-red);
+    font-family: inherit;
+    font-size: calc(16px * var(--ts, 1));
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.fx-end-summary {
+    margin-bottom: 16px;
+    font-size: calc(16px * var(--ts, 1));
+    line-height: 1.45;
+    color: var(--text-white);
+}
+
 .fx-hint {
     display: flex;
     flex-wrap: wrap;
@@ -4453,8 +4485,7 @@ html[data-theme="light"] .set-toast {
     font-size: calc(19px * min(var(--ts, 1), 1.3));
 }
 
-html.text-scaled-big #active-exercise-progress-text,
-html.text-scaled-big #btn-open-text-size-workout {
+html.text-scaled-big #active-exercise-progress-text {
     display: none;
 }
 

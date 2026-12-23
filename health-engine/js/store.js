@@ -869,7 +869,8 @@ class Store {
                     workoutType: session.workoutType,
                     weight: exData.weight,
                     sets: exData.sets,
-                    completedSuccessfully: exData.completedSuccessfully
+                    completedSuccessfully: exData.completedSuccessfully,
+                    endedEarly: Boolean(exData.endedEarly)
                 };
             }
         }
@@ -998,7 +999,9 @@ class Store {
             delta: 0,
             status: 'repeat',
             badgeText: 'REPEAT WEIGHT',
-            reason: `Missed target reps at ${lastWeight} kg last session (Workout ${lastPerf.workoutType || '?'}) — repeat weight & rest 3–5 min`,
+            reason: lastPerf.endedEarly
+                ? `Not all sets were done at ${lastWeight} kg last session, so repeat the weight`
+                : `Missed target reps at ${lastWeight} kg last session (Workout ${lastPerf.workoutType || '?'}) — repeat weight & rest 3–5 min`,
             rippetoeTip
         };
     }
@@ -1312,6 +1315,14 @@ class Store {
         if (!this.activeWorkout) return null;
 
         const workout = this.activeWorkout;
+
+        // Ended early: exercises never started are left out, so they don't count as failed
+        workout.exercises = workout.exercises.filter(ex => ex.sets.some(s => s.completed && !s.isWarmup));
+        if (workout.exercises.length === 0) {
+            this.clearActiveWorkout();
+            return null;
+        }
+
         workout.isFinished = true;
         workout.date = new Date().toISOString();
 
@@ -1321,13 +1332,20 @@ class Store {
         // Process progression for each exercise
         workout.exercises.forEach(exData => {
             const exId = exData.exerciseId;
-            const exDef = this.exercises[exId];
-            if (!exDef) return;
 
             // Working sets only (excluding warmups if any)
             const workingSets = exData.sets.filter(s => !s.isWarmup);
-            const success = workingSets.length > 0 && workingSets.every(s => s.completed && s.actualReps >= s.targetReps);
+            const loggedSets = workingSets.filter(s => s.completed);
+            const metTarget = loggedSets.every(s => s.actualReps >= s.targetReps);
+            const success = metTarget && loggedSets.length === workingSets.length;
             exData.completedSuccessfully = success;
+            // Stopped before the last set without missing a rep: repeat the weight, but it's not a failure
+            exData.endedEarly = metTarget && !success;
+            // Working sets that were never done don't go into history
+            exData.sets = exData.sets.filter(s => s.completed || s.isWarmup);
+
+            const exDef = this.exercises[exId];
+            if (!exDef) return;
 
             if (success) {
                 // Progression Rule 1: Increase next working weight
@@ -1337,7 +1355,7 @@ class Store {
                 exDef.consecutiveFailures = 0; // reset failures streak
             } else {
                 // Progression Rule 2 & 3: Failed repetitions, repeat same weight next time
-                exDef.consecutiveFailures = (exDef.consecutiveFailures || 0) + 1;
+                if (!exData.endedEarly) exDef.consecutiveFailures = (exDef.consecutiveFailures || 0) + 1;
                 // keep current weight
                 exDef.currentWeight = Number(exData.weight) || exDef.currentWeight;
             }
