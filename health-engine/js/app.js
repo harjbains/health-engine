@@ -6,7 +6,7 @@ import { store, DEFAULT_EXERCISES, getIncrement, getEquipment, getEquipmentLabel
 import { BAR_WEIGHT, PLATES, computeLoading, describeSide, renderBarbell } from './plates.js';
 import { LibraryUI } from './library-ui.js';
 import { createMediaElement, effectiveMediaUrl } from './media.js';
-import { playTimerCompleteBeep, playFogHorn, unlockAudio, FOG_HORN_SECONDS, playClickFeedback } from './audio.js';
+import { playTimerCompleteBeep, playRestWarning, unlockAudio, playClickFeedback } from './audio.js';
 import {
     CurvedScaleDial,
     BODY_METRICS,
@@ -1533,12 +1533,12 @@ class App {
         }, 1000);
     }
 
-    // Fog horn as the countdown crosses 10 seconds. Adding time and crossing again sounds it
-    // again; it stays quiet when so little is left that it would run into the final beeps.
+    // Beeps as the countdown crosses 10 seconds. Adding time and crossing again sounds them
+    // again; quiet with 1 second left, when they would run into the final beeps.
     warnIfRestEnding(before) {
         if (before > REST_WARNING_SECONDS && this.timerRemaining <= REST_WARNING_SECONDS
-            && this.timerRemaining > FOG_HORN_SECONDS) {
-            playFogHorn();
+            && this.timerRemaining > 1) {
+            playRestWarning();
         }
     }
 
