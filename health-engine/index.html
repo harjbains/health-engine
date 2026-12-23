@@ -99,6 +99,7 @@
                 <div class="fx-dock-spacer"></div>
                 <div class="fx-dock fx-dock-home">
                     <button id="btn-home-start" class="fx-primary">Start Workout</button>
+                    <button id="btn-home-end" class="fx-end-link" style="display: none;">End workout</button>
                 </div>
             </section>
 
@@ -113,7 +114,7 @@
                         <span id="active-workout-name">WORKOUT A</span>
                         <span id="active-exercise-progress-text">Exercise 1 of 3</span>
                     </div>
-                    <button id="btn-open-text-size-workout" class="fx-round fx-round-text" data-open-text-size aria-label="Theme and text size">A<small>A</small></button>
+                    <button id="btn-end-workout" class="fx-round fx-round-end" aria-label="End workout">End</button>
                     <button id="btn-substitute-exercise" class="fx-round" aria-label="Swap exercise">⇄</button>
                     <button id="btn-workout-menu" class="fx-round" aria-label="More options">⋯</button>
                 </div>
@@ -543,6 +544,7 @@
                 <div class="fx-menu">
                     <button id="btn-add-exercise-to-workout" class="fx-menu-item" data-menu-close>＋ Add an exercise to this workout</button>
                     <button id="btn-toggle-demo" class="fx-menu-item" data-menu-close>Hide demo</button>
+                    <button id="btn-open-text-size-workout" class="fx-menu-item" data-menu-close data-open-text-size>Theme and text size</button>
                     <div class="fx-menu-pair">
                         <button id="btn-prev-exercise" class="fx-menu-item" data-menu-close>◀ Previous exercise</button>
                         <button id="btn-next-exercise" class="fx-menu-item" data-menu-close>Next exercise ▶</button>
@@ -555,8 +557,22 @@
                     </div>
                     <div id="warmup-list" class="warmup-list" style="display: none;"></div>
                 </div>
-                <button id="btn-finish-workout" class="btn btn-success" data-menu-close style="margin-top: 12px;">FINISH &amp; SAVE WORKOUT</button>
+                <button id="btn-finish-workout" class="btn btn-danger" data-menu-close style="margin-top: 12px;">END WORKOUT</button>
                 <button class="btn btn-secondary" data-close="modal-workout-menu">CLOSE</button>
+            </div>
+        </div>
+
+        <!-- End workout: save what was logged, or discard it -->
+        <div id="modal-end-workout" class="modal-backdrop fx-sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="end-workout-title">
+            <div class="modal-content fx-sheet">
+                <div class="modal-title">
+                    <span id="end-workout-title">END WORKOUT?</span>
+                    <button class="btn-modal-close" data-close="modal-end-workout" aria-label="Close">&times;</button>
+                </div>
+                <p id="end-workout-summary" class="fx-end-summary"></p>
+                <button id="btn-end-save" class="btn btn-success">SAVE WORKOUT</button>
+                <button id="btn-end-discard" class="btn btn-danger">DISCARD WORKOUT</button>
+                <button class="btn btn-secondary" data-close="modal-end-workout">KEEP GOING</button>
             </div>
         </div>
 
