@@ -7,20 +7,13 @@
 import { isExerciseDbMedia, resolveExerciseDbGif } from './exercisedb.js';
 import { isFreeExerciseMedia, freeExerciseFrames } from './freeexercise.js';
 
-import { isDemoMedia, findDemoTemplate, createDemoSvg } from './demos.js';
+import { isDemoMedia, createDemoSvg } from './demos.js';
 
 const FRAME_MS = 1100;
 
-/**
- * What an exercise shows as its demo: whatever was picked for it (an upload, a link, a
- * picture or a drawing), otherwise the matching shaded drawing with its muscles highlighted.
- */
+/** What an exercise shows as its demo: only what was picked for it, never an automatic one. */
 export function effectiveMediaUrl(ex) {
-    if (!ex) return '';
-    const url = ex.mediaUrl || '';
-    if (url) return url;
-    const tpl = findDemoTemplate(ex);
-    return tpl ? `demo:${tpl}` : '';
+    return (ex && ex.mediaUrl) || '';
 }
 
 const DB_NAME = 'ss_media_v1';
@@ -41,6 +34,8 @@ function openMediaDb() {
 }
 
 export async function saveLocalMedia(file) {
+    // Ask the browser not to clear this app's files when the phone runs low on space
+    try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) { /* optional */ }
     const db = await openMediaDb();
     const key = `m_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     await new Promise((resolve, reject) => {
@@ -62,7 +57,7 @@ async function readLocalMedia(key) {
     });
 }
 
-// Every GIF/video kept on this device, newest first: [{ ref: 'idb:<key>', type }]
+// Every GIF/video kept on this device, newest first: [{ ref: 'idb:<key>', type, savedAt }]
 export async function listLocalMedia() {
     const db = await openMediaDb();
     const items = await new Promise((resolve, reject) => {
@@ -78,8 +73,8 @@ export async function listLocalMedia() {
         };
         req.onerror = () => reject(req.error);
     });
-    const stamp = (ref) => Number((ref.split('_')[1]) || 0);
-    return items.sort((a, b) => stamp(b.ref) - stamp(a.ref));
+    items.forEach(i => { i.savedAt = Number(i.ref.split('_')[1]) || 0; });
+    return items.sort((a, b) => b.savedAt - a.savedAt);
 }
 
 export function isLocalMedia(url) {
@@ -115,7 +110,6 @@ export function createMediaElement(ex, className = '', options = {}) {
     const ref = effectiveMediaUrl(ex);
     if (!ref) return null;
     if (isDemoMedia(ref)) return createDemoSvg(ref.slice(5), { className, still: options.still, label: `${ex.name} demo` });
-    if (ref !== ex.mediaUrl) ex = { ...ex, mediaUrl: ref };
     if (isFreeExerciseMedia(ex.mediaUrl)) return createFrameAnimation(ex, className);
     const type = ex.mediaType || guessMediaType(ex.mediaUrl);
     let el;
