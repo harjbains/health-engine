@@ -6,7 +6,7 @@ import { store, DEFAULT_EXERCISES, getIncrement, getEquipment, getEquipmentLabel
 import { BAR_WEIGHT, PLATES, computeLoading, describeSide, renderBarbell } from './plates.js';
 import { LibraryUI } from './library-ui.js';
 import { createMediaElement, effectiveMediaUrl } from './media.js';
-import { playTimerCompleteBeep, playClickFeedback } from './audio.js';
+import { playTimerCompleteBeep, playRestWarning, unlockAudio, playClickFeedback } from './audio.js';
 import {
     CurvedScaleDial,
     BODY_METRICS,
@@ -28,7 +28,8 @@ import {
 } from './body-analytics.js';
 
 // App version shown in the header and Settings. Update with: node bump.cjs <version>
-export const APP_VERSION = '6.2';
+export const APP_VERSION = '6.3';
+const REST_WARNING_SECONDS = 10;
 
 const CORE_PROGRESS_EXERCISES = ['squat', 'bench_press', 'overhead_press', 'deadlift'];
 
@@ -113,6 +114,7 @@ class App {
         let lastVisibleSync = Date.now();
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState !== 'visible') return;
+            if (this.timerRunning) this.keepScreenAwake(true); // iOS drops it in the background
             if (Date.now() - lastVisibleSync < 30000) return;
             lastVisibleSync = Date.now();
             store.syncFromCloud();
@@ -1521,7 +1523,14 @@ class App {
         const toggleBtn = document.getElementById('btn-modal-timer-toggle');
         if (toggleBtn) toggleBtn.textContent = 'PAUSE';
 
+        this.runRestCountdown();
+    }
+
+    runRestCountdown() {
+        unlockAudio();
+        this.keepScreenAwake(true);
         this.timerInterval = setInterval(() => {
+            const before = this.timerRemaining;
             this.timerRemaining--;
             if (this.timerRemaining <= 0) {
                 this.timerRemaining = 0;
@@ -1531,8 +1540,36 @@ class App {
                 this.finishRestInterval();
             } else {
                 this.updateTimerDisplay();
+                this.warnIfRestEnding(before);
             }
         }, 1000);
+    }
+
+    // Beeps as the countdown crosses 10 seconds. Adding time and crossing again sounds them
+    // again; quiet with 1 second left, when they would run into the final beeps.
+    warnIfRestEnding(before) {
+        if (before > REST_WARNING_SECONDS && this.timerRemaining <= REST_WARNING_SECONDS
+            && this.timerRemaining > 1) {
+            playRestWarning();
+        }
+    }
+
+    // A locked iPhone freezes the countdown and its sounds, so hold the screen on while resting
+    async keepScreenAwake(on) {
+        this.wantScreenAwake = on;
+        if (!on) {
+            const lock = this.screenLock;
+            this.screenLock = null;
+            if (lock) lock.release().catch(() => {});
+            return;
+        }
+        if (!navigator.wakeLock || (this.screenLock && !this.screenLock.released)) return;
+        try {
+            const lock = await navigator.wakeLock.request('screen');
+            // The rest may have ended, or another request won, while this one was pending
+            if (!this.wantScreenAwake || (this.screenLock && !this.screenLock.released)) lock.release().catch(() => {});
+            else this.screenLock = lock;
+        } catch (e) { /* e.g. Low Power Mode: carry on without it */ }
     }
 
     toggleRestTimer() {
@@ -1541,6 +1578,7 @@ class App {
             // Pause
             clearInterval(this.timerInterval);
             this.timerRunning = false;
+            this.keepScreenAwake(false);
             if (toggleBtn) toggleBtn.textContent = 'RESUME';
         } else {
             // Resume or start
@@ -1551,18 +1589,7 @@ class App {
             this.timerRunning = true;
             if (toggleBtn) toggleBtn.textContent = 'PAUSE';
 
-            this.timerInterval = setInterval(() => {
-                this.timerRemaining--;
-                if (this.timerRemaining <= 0) {
-                    this.timerRemaining = 0;
-                    this.updateTimerDisplay();
-                    this.stopRestTimer();
-                    playTimerCompleteBeep();
-                    this.finishRestInterval();
-                } else {
-                    this.updateTimerDisplay();
-                }
-            }, 1000);
+            this.runRestCountdown();
         }
     }
 
@@ -1592,14 +1619,17 @@ class App {
             this.timerInterval = null;
         }
         this.timerRunning = false;
+        this.keepScreenAwake(false);
         const toggleBtn = document.getElementById('btn-modal-timer-toggle');
         if (toggleBtn) toggleBtn.textContent = 'START';
     }
 
     addTimerSeconds(sec) {
+        const before = this.timerRemaining;
         this.timerRemaining = Math.max(1, this.timerRemaining + sec);
         this.timerTotal = Math.max(this.timerTotal || 0, this.timerRemaining);
         this.updateTimerDisplay();
+        if (this.timerRunning) this.warnIfRestEnding(before);
     }
 
     formatClock(totalSec) {
