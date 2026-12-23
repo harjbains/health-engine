@@ -288,6 +288,9 @@ export function computeTrendInsights(fullSeries, metricKey, unit) {
     };
 }
 
+const SCRUB_HOLD_MS = 220;
+const SCRUB_SLOP_PX = 8;
+
 /**
  * Interactive Auto-Zoomed High-DPI Trend Chart on <canvas>
  */
@@ -296,6 +299,10 @@ export class BodyTrendChart {
         this.canvas = canvas;
         this.ctx = canvas ? canvas.getContext('2d') : null;
         this.onInspect = options.onInspect || (() => {});
+        // Inside the swipe area a quick sideways drag changes page, so touch has
+        // to hold briefly before it scrubs along the graph
+        this.holdToScrub = Boolean(options.holdToScrub);
+        this.scrubbing = false;
 
         this.series = [];
         this.metricKey = 'weight';
@@ -348,7 +355,8 @@ export class BodyTrendChart {
 
     _bindPointer() {
         if (!this.canvas) return;
-        let scrubbing = false;
+        let holdTimer = null;
+        let start = null;
 
         const pickFromEvent = (e) => {
             if (!this.pointCoords.length) return;
@@ -379,21 +387,48 @@ export class BodyTrendChart {
             }
         };
 
-        this.canvas.addEventListener('pointerdown', (e) => {
-            scrubbing = true;
+        const beginScrub = (e) => {
+            this.scrubbing = true;
             try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
             pickFromEvent(e);
+        };
+        const cancelHold = () => {
+            clearTimeout(holdTimer);
+            holdTimer = null;
+        };
+
+        this.canvas.addEventListener('pointerdown', (e) => {
+            cancelHold();
+            if (!this.holdToScrub || e.pointerType === 'mouse') {
+                beginScrub(e);
+                return;
+            }
+            start = e;
+            holdTimer = setTimeout(() => {
+                holdTimer = null;
+                beginScrub(start);
+            }, SCRUB_HOLD_MS);
         });
         this.canvas.addEventListener('pointermove', (e) => {
-            if (!scrubbing) return;
-            pickFromEvent(e);
+            if (this.scrubbing) {
+                pickFromEvent(e);
+            } else if (holdTimer && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > SCRUB_SLOP_PX) {
+                cancelHold(); // a swipe or a page scroll, not a hold
+            }
         });
         const stop = (e) => {
-            scrubbing = false;
+            // Released before the hold without moving: a tap picks the nearest point
+            if (holdTimer && e.type === 'pointerup') pickFromEvent(e);
+            cancelHold();
+            this.scrubbing = false;
             try { this.canvas.releasePointerCapture(e.pointerId); } catch (_) {}
         };
         this.canvas.addEventListener('pointerup', stop);
         this.canvas.addEventListener('pointercancel', stop);
+        // Keep the page still while scrubbing
+        this.canvas.addEventListener('touchmove', (e) => {
+            if (this.scrubbing && e.cancelable) e.preventDefault();
+        }, { passive: false });
     }
 
     _emitInspect() {

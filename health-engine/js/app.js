@@ -28,7 +28,7 @@ import {
 } from './body-analytics.js';
 
 // App version shown in the header and Settings. Update with: node bump.cjs <version>
-export const APP_VERSION = '6.3';
+export const APP_VERSION = '6.4';
 const REST_WARNING_SECONDS = 10;
 
 const CORE_PROGRESS_EXERCISES = ['squat', 'bench_press', 'overhead_press', 'deadlift'];
@@ -71,7 +71,8 @@ class App {
         this.bodyDraftValues = {};
         this.bodyDirtyMetrics = new Set();
         this.bodyDial = null;
-        this.bodyMode = 'log'; // 'log' | 'trends'
+        this.bodyMode = 'log'; // 'log' (scale) | 'trends' (graph)
+        this.bodySlide = null; // set while moving between the two
         this.bodyTimeframe = '1Y'; // '3M' | '6M' | '1Y' | '3Y' | 'ALL'
         this.bodyTimelineMode = 'single'; // 'single' | 'table'
         this.bodyChart = null;
@@ -2014,28 +2015,14 @@ class App {
             });
         }
 
-        // Separated Mode Switcher: Log & Dial vs Trends & History
-        const btnModeLog = document.getElementById('btn-body-mode-log');
-        const btnModeTrends = document.getElementById('btn-body-mode-trends');
-        const btnJumpTrends = document.getElementById('btn-jump-body-trends');
-        if (btnModeLog) {
-            btnModeLog.addEventListener('click', () => {
+        // Scale <-> graph: swipe, tap a dot, or the TRENDS button
+        [['btn-body-dot-log', 'log'], ['btn-body-dot-trends', 'trends'], ['btn-jump-body-trends', 'trends']].forEach(([id, mode]) => {
+            document.getElementById(id).addEventListener('click', () => {
                 playClickFeedback();
-                this.setBodyMode('log');
+                this.setBodyMode(mode);
             });
-        }
-        if (btnModeTrends) {
-            btnModeTrends.addEventListener('click', () => {
-                playClickFeedback();
-                this.setBodyMode('trends');
-            });
-        }
-        if (btnJumpTrends) {
-            btnJumpTrends.addEventListener('click', () => {
-                playClickFeedback();
-                this.setBodyMode('trends');
-            });
-        }
+        });
+        this.bindBodyPagerSwipe();
 
         // Inline & Fullscreen unit switchers inside Trends
         const btnTrendsUnit = document.getElementById('btn-body-trends-unit');
@@ -2075,6 +2062,7 @@ class App {
         const trendCanvas = document.getElementById('body-trend-canvas');
         if (trendCanvas) {
             this.bodyChart = new BodyTrendChart(trendCanvas, {
+                holdToScrub: true,
                 onInspect: (pt) => this.updateChartInspector(pt, false)
             });
         }
@@ -2134,10 +2122,153 @@ class App {
         });
     }
 
+    // Slide to the scale ('log') or the graph ('trends')
     setBodyMode(mode) {
-        this.bodyMode = mode === 'trends' ? 'trends' : 'log';
-        this.renderBodyView();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        const target = mode === 'trends' ? 'trends' : 'log';
+        this.finishBodySlide();
+        if (target === this.bodyMode) {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            return;
+        }
+        this.beginBodySlide();
+        this.settleBodySlide(target);
+    }
+
+    // Show the current page's panel and dot (no animation)
+    syncBodyPanels() {
+        const isTrends = this.bodyMode === 'trends';
+        document.getElementById('body-panel-log').classList.toggle('active', !isTrends);
+        document.getElementById('body-panel-trends').classList.toggle('active', isTrends);
+        this.setBodyDots(this.bodyMode);
+    }
+
+    setBodyDots(mode) {
+        [['btn-body-dot-log', 'log'], ['btn-body-dot-trends', 'trends']].forEach(([id, m]) => {
+            const dot = document.getElementById(id);
+            dot.classList.toggle('active', m === mode);
+            dot.setAttribute('aria-current', String(m === mode));
+        });
+    }
+
+    // Lay both pages out side by side, ready to move
+    beginBodySlide() {
+        const pager = document.getElementById('body-pager');
+        const incoming = document.getElementById(this.bodyMode === 'trends' ? 'body-panel-log' : 'body-panel-trends');
+        this.bodySlide = { target: this.bodyMode, timer: null };
+        // The incoming page lands at the top, so line it up with where we've scrolled to
+        incoming.style.marginTop = `${Math.max(0, window.scrollY)}px`;
+        pager.classList.add('moving');
+        this.moveBodySlide(0);
+        // The hidden page's canvas had no size until now
+        if (this.bodyDial) this.bodyDial.resize();
+        if (this.bodyChart) this.bodyChart.resize();
+    }
+
+    moveBodySlide(dx, mode = this.bodyMode) {
+        const base = mode === 'trends' ? -100 : 0;
+        document.getElementById('body-pager-track').style.transform = `translate3d(calc(${base}% + ${dx}px), 0, 0)`;
+    }
+
+    settleBodySlide(target) {
+        const pager = document.getElementById('body-pager');
+        this.bodySlide.target = target;
+        this.setBodyDots(target);
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            this.finishBodySlide();
+            return;
+        }
+        void pager.offsetWidth; // commit the start position so the transition runs
+        pager.classList.add('settling');
+        this.moveBodySlide(0, target);
+        this.bodySlide.timer = setTimeout(() => this.finishBodySlide(), 280);
+    }
+
+    finishBodySlide() {
+        if (!this.bodySlide) return;
+        const { target, timer } = this.bodySlide;
+        clearTimeout(timer);
+        this.bodySlide = null;
+        const changed = target !== this.bodyMode;
+        this.bodyMode = target;
+        document.getElementById('body-pager').classList.remove('moving', 'settling');
+        document.getElementById('body-pager-track').style.transform = '';
+        document.getElementById('body-panel-log').style.marginTop = '';
+        document.getElementById('body-panel-trends').style.marginTop = '';
+        this.syncBodyPanels();
+        if (changed && this.currentView === 'body') window.scrollTo(0, 0);
+    }
+
+    bindBodyPagerSwipe() {
+        const pager = document.getElementById('body-pager');
+        let swipe = null;
+        let suppressClickUntil = 0;
+
+        // These use sideways drags themselves
+        const ownsDrag = (target) => {
+            if (target.id === 'body-scale-canvas') return this.bodyDial && !this.bodyDial.locked;
+            const table = target.closest('.body-allcols-wrap');
+            return Boolean(table && table.scrollWidth > table.clientWidth);
+        };
+
+        pager.addEventListener('pointerdown', (e) => {
+            if (!e.isPrimary || e.button !== 0 || ownsDrag(e.target)) return;
+            swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastT: e.timeStamp, velocity: 0, dx: 0, engaged: false };
+        });
+
+        window.addEventListener('pointermove', (e) => {
+            if (!swipe || e.pointerId !== swipe.id) return;
+            if (!swipe.engaged) {
+                const dx = e.clientX - swipe.x;
+                const dy = e.clientY - swipe.y;
+                if (this.bodyChart && this.bodyChart.scrubbing) {
+                    swipe = null;
+                    return;
+                }
+                if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
+                if (Math.abs(dx) < Math.abs(dy) * 1.2) {
+                    swipe = null; // vertical: leave it to the page scroll
+                    return;
+                }
+                this.finishBodySlide();
+                this.beginBodySlide();
+                swipe.engaged = true;
+                swipe.x = e.clientX; // start from the finger, without a jump
+            }
+            const dt = Math.max(1, e.timeStamp - swipe.lastT);
+            swipe.velocity = swipe.velocity * 0.4 + ((e.clientX - swipe.lastX) / dt) * 0.6;
+            swipe.lastX = e.clientX;
+            swipe.lastT = e.timeStamp;
+            swipe.dx = e.clientX - swipe.x;
+            // Nothing past either end: resist the drag
+            const pastEnd = this.bodyMode === 'trends' ? swipe.dx < 0 : swipe.dx > 0;
+            this.moveBodySlide(pastEnd ? swipe.dx * 0.2 : swipe.dx);
+        });
+
+        const end = (e) => {
+            if (!swipe || e.pointerId !== swipe.id) return;
+            const { engaged, dx, lastT } = swipe;
+            const velocity = e.timeStamp - lastT > 80 ? 0 : swipe.velocity;
+            swipe = null;
+            if (!engaged || !this.bodySlide) return;
+            suppressClickUntil = performance.now() + 350;
+            const dir = this.bodyMode === 'trends' ? 1 : -1; // direction that leads to the other page
+            const far = dx * dir > pager.clientWidth * 0.3;
+            const flicked = velocity * dir > 0.3 && dx * dir > 0;
+            const reversed = velocity * dir < -0.3;
+            const other = this.bodyMode === 'trends' ? 'log' : 'trends';
+            const go = e.type === 'pointerup' && (flicked || (far && !reversed));
+            this.settleBodySlide(go ? other : this.bodyMode);
+        };
+        window.addEventListener('pointerup', end);
+        window.addEventListener('pointercancel', end);
+
+        // Letting go of a swipe over a button or row must not press it
+        pager.addEventListener('click', (e) => {
+            if (performance.now() < suppressClickUntil) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+        }, true);
     }
 
     setBodyTimeframe(tf) {
@@ -2252,7 +2383,7 @@ class App {
         const filtered = filterSeriesByTimeframe(fullSeries || [], this.bodyTimeframe);
         const signal = insights ? insights.signal : 'steady';
 
-        if (this.bodyChart && this.bodyMode === 'trends') {
+        if (this.bodyChart) {
             this.bodyChart.setData({
                 series: filtered,
                 metricKey: this.selectedBodyMetric,
@@ -2426,22 +2557,8 @@ class App {
         const unit = this.getActiveBodyUnit(this.selectedBodyMetric);
         const { value: canonicalVal, source } = this.getBodyMetricCanonicalValue(this.selectedBodyMetric);
 
-        // 0. Sync separated Mode Switcher (Log & Dial vs Trends & History)
-        const isTrendsMode = this.bodyMode === 'trends';
-        const btnLog = document.getElementById('btn-body-mode-log');
-        const btnTrends = document.getElementById('btn-body-mode-trends');
-        const panelLog = document.getElementById('body-panel-log');
-        const panelTrends = document.getElementById('body-panel-trends');
-        if (btnLog) {
-            btnLog.classList.toggle('active', !isTrendsMode);
-            btnLog.setAttribute('aria-selected', String(!isTrendsMode));
-        }
-        if (btnTrends) {
-            btnTrends.classList.toggle('active', isTrendsMode);
-            btnTrends.setAttribute('aria-selected', String(isTrendsMode));
-        }
-        if (panelLog) panelLog.classList.toggle('active', !isTrendsMode);
-        if (panelTrends) panelTrends.classList.toggle('active', isTrendsMode);
+        // 0. Show the current page (leave it alone mid-swipe)
+        if (!this.bodySlide) this.syncBodyPanels();
 
         // 1. Render Date Bar
         const parts = this.selectedBodyDate.split('-').map(Number);
@@ -2560,14 +2677,14 @@ class App {
                 : `✓ SAVE ${meta.label.toUpperCase()}`;
         }
 
-        // 6. Configure & Resize Curved Analog Scale Dial (only resize when Log panel is visible)
+        // 6. Configure & Resize Curved Analog Scale Dial (only resize when the scale is showing)
         if (this.bodyDial) {
             this.bodyDial.configure({
                 metricKey: this.selectedBodyMetric,
                 unit,
                 canonicalValue: canonicalVal
             });
-            if (!isTrendsMode) {
+            if (this.bodyMode === 'log') {
                 requestAnimationFrame(() => {
                     if (this.bodyDial) this.bodyDial.resize();
                 });
@@ -2779,9 +2896,8 @@ class App {
                 tr.addEventListener('click', (e) => {
                     if (e.target.closest('.btn-body-delete')) return;
                     playClickFeedback();
-                    this.bodyMode = 'log';
                     this.setBodyDate(entry.date);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    this.setBodyMode('log');
                 });
 
                 const btnDel = tr.querySelector('.btn-body-delete');
@@ -2870,9 +2986,8 @@ class App {
             row.addEventListener('click', (e) => {
                 if (e.target.closest('.btn-body-delete')) return;
                 playClickFeedback();
-                this.bodyMode = 'log';
                 this.setBodyDate(pt.date);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                this.setBodyMode('log');
             });
 
             const btnDel = row.querySelector('.btn-body-delete');
