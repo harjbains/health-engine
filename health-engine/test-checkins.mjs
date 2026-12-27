@@ -7,13 +7,7 @@ import { JSDOM } from 'jsdom';
 const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>', { url: 'http://localhost/' });
 global.window = dom.window;
 global.document = dom.window.document;
-const mem = {};
-global.localStorage = {
-    getItem: (k) => (k in mem ? mem[k] : null),
-    setItem: (k, v) => { mem[k] = String(v); },
-    removeItem: (k) => { delete mem[k]; },
-    clear: () => { Object.keys(mem).forEach(k => delete mem[k]); }
-};
+global.localStorage = dom.window.localStorage;
 
 const { store } = await import('./js/store.js');
 const c = await import('./js/checkins.js');
