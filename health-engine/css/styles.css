@@ -4964,3 +4964,145 @@ body.in-workout #app {
 .chart-full-stage.rotated-90 {
     padding: 10px calc(12px + var(--safe-bottom)) 10px calc(12px + var(--safe-top));
 }
+
+/* ==========================================================================
+   v6.6: check-ins (Home row, and the Day / Week / Month screen)
+   ========================================================================== */
+.ci-home {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 56px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    color: var(--text-white);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.ci-home.due { border-color: var(--accent-blue); }
+.ci-home-text { display: flex; flex-direction: column; min-width: 0; }
+.ci-home-text strong { font-size: calc(16px * var(--ts, 1)); }
+.ci-home-text span { font-size: calc(13px * var(--ts, 1)); color: var(--text-muted); }
+.ci-home-arrow { font-size: calc(24px * var(--ts, 1)); color: var(--accent-blue); }
+
+.ci-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.ci-head h2 { font-size: calc(22px * var(--ts, 1)); font-weight: 800; }
+.ci-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
+.ci-tabs .fx-tab { padding: 8px 6px; min-height: 44px; }
+
+.ci-period { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.ci-period-text { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.ci-period-text strong { font-size: calc(17px * var(--ts, 1)); }
+.ci-period-text span { font-size: calc(13px * var(--ts, 1)); color: var(--text-muted); }
+.ci-arrow {
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--border-color);
+    border-radius: 50%;
+    background: var(--bg-card);
+    color: var(--text-white);
+    font-size: 24px;
+    line-height: 1;
+    cursor: pointer;
+}
+.ci-arrow:disabled { opacity: 0.3; cursor: default; }
+
+.ci-card { padding: 16px 14px; }
+.ci-title { font-size: calc(18px * var(--ts, 1)); font-weight: 800; margin-bottom: 10px; }
+.ci-field { margin: 16px 0; }
+.ci-sub { margin-top: 14px; }
+.ci-label { display: block; font-size: calc(15px * var(--ts, 1)); font-weight: 700; margin-bottom: 8px; }
+.ci-label small, .ci-note { font-size: calc(13px * var(--ts, 1)); font-weight: 400; color: var(--text-muted); }
+.ci-label .ci-note { display: block; }
+
+.ci-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.ci-chip {
+    min-height: 44px;
+    padding: 8px 14px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--bg-input);
+    color: var(--text-white);
+    font-family: inherit;
+    font-size: calc(15px * var(--ts, 1));
+    font-weight: 600;
+    cursor: pointer;
+}
+.ci-chip.on { background: var(--text-white); border-color: var(--text-white); color: var(--bg-card); }
+.ci-scale { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 6px; }
+.ci-scale .ci-chip { padding: 0; }
+.ci-ends { display: flex; justify-content: space-between; font-size: calc(12px * var(--ts, 1)); color: var(--text-muted); }
+
+.ci-number {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 0;
+}
+.ci-number .ci-label { margin: 0; flex: 1 1 0; min-width: 0; }
+.ci-input-wrap { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.ci-input-wrap input {
+    width: calc(88px * min(var(--ts, 1), 1.4));
+    min-height: 44px;
+    padding: 6px 8px;
+    text-align: center;
+}
+.ci-unit { width: calc(42px * var(--ts, 1)); font-size: calc(14px * var(--ts, 1)); color: var(--text-muted); }
+html.text-scaled-big .ci-number { flex-direction: column; align-items: flex-start; gap: 6px; }
+
+.ci-card input, .ci-card textarea {
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background: var(--bg-input);
+    color: var(--text-white);
+    font-family: inherit;
+    font-size: max(16px, calc(16px * var(--ts, 1)));
+    user-select: text;
+    -webkit-user-select: text;
+}
+.ci-card textarea { display: block; width: 100%; padding: 10px; resize: vertical; }
+.ci-text { width: 100%; min-height: 44px; padding: 8px 10px; }
+.ci-card input::placeholder, .ci-card textarea::placeholder { color: var(--text-dim); opacity: 0.7; }
+
+.ci-alert {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px;
+    border-radius: 12px;
+    border-left: 4px solid var(--accent-amber);
+    background: var(--accent-amber-bg);
+    font-size: calc(14px * var(--ts, 1));
+}
+.ci-alert.severe { border-left-color: var(--accent-red); background: var(--accent-red-bg); }
+
+.ci-plan-name { font-size: calc(16px * var(--ts, 1)); font-weight: 700; }
+.ci-plan-list { font-size: calc(14px * var(--ts, 1)); color: var(--text-muted); margin: 4px 0; }
+.ci-logged { display: flex; flex-direction: column; gap: 2px; font-size: calc(15px * var(--ts, 1)); }
+.ci-logged span { font-size: calc(14px * var(--ts, 1)); color: var(--text-muted); }
+.ci-finish { width: 100%; margin-top: 6px; }
+.ci-done { font-size: calc(14px * var(--ts, 1)); font-weight: 600; color: var(--accent-green); }
+.ci-foot { font-size: calc(13px * var(--ts, 1)); color: var(--text-muted); padding: 0 4px 16px; }
+
+.ci-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(130px * var(--ts, 1)), 1fr)); gap: 14px 12px; }
+.ci-stats + .ci-stats { margin-top: 14px; }
+.ci-stat { display: flex; flex-direction: column; min-width: 0; }
+.ci-stat-label, .ci-stat-sub { font-size: calc(13px * var(--ts, 1)); color: var(--text-muted); }
+.ci-stat strong { font-size: calc(18px * var(--ts, 1)); font-weight: 800; }
+.ci-stat.missing strong { font-size: calc(15px * var(--ts, 1)); font-weight: 500; color: var(--text-muted); }
+.ci-list { margin: 14px 0 0; padding-left: 18px; font-size: calc(14px * var(--ts, 1)); }
+.ci-stats + .ci-number { margin-top: 12px; }
+
+.ci-table-wrap { overflow-x: auto; }
+.ci-table { width: 100%; border-collapse: collapse; font-size: calc(13px * var(--ts, 1)); font-variant-numeric: tabular-nums; }
+.ci-table th, .ci-table td { padding: 9px 6px 9px 0; text-align: left; border-bottom: 1px solid var(--border-color); }
+.ci-table thead th { color: var(--text-muted); font-weight: 600; }
+.ci-table td { white-space: nowrap; }
+#ci-evening { scroll-margin-top: calc(12px + var(--safe-top)); }

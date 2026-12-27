@@ -5,6 +5,7 @@
 
 import { db } from './db.js';
 import { PUREHIM_EXERCISES, PUREHIM_BUILTIN_NOTES, PUREHIM_ROUTINES, PUREHIM_PLAN_KEY } from './plans.js';
+import { checkins } from './checkins.js';
 
 const STORAGE_KEYS = {
     APP_STATE: 'ss_app_state_v1',
@@ -1677,7 +1678,8 @@ class Store {
             settings: this.settings,
             bodyEntries: this.bodyEntries,
             routines: this.routines,
-            exerciseImages: this._readImages()
+            exerciseImages: this._readImages(),
+            checkins: checkins.exportData()
         }, null, 2);
     }
 
@@ -1689,6 +1691,7 @@ class Store {
             }
             this.exercises = data.exercises;
             this._mergeImages(data.exerciseImages);
+            checkins.importData(data.checkins);
             this.sessions = data.sessions;
             if (data.settings) {
                 this.settings = { ...DEFAULT_SETTINGS, ...data.settings };

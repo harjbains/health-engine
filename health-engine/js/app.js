@@ -5,6 +5,7 @@
 import { store, DEFAULT_EXERCISES, getIncrement, getEquipment, getEquipmentLabel } from './store.js';
 import { BAR_WEIGHT, PLATES, computeLoading, describeSide, renderBarbell } from './plates.js';
 import { LibraryUI } from './library-ui.js';
+import { CheckinUI } from './checkin-ui.js';
 import { createMediaElement, effectiveMediaUrl } from './media.js';
 import { playTimerCompleteBeep, playRestWarning, unlockAudio, playClickFeedback } from './audio.js';
 import {
@@ -28,7 +29,7 @@ import {
 } from './body-analytics.js';
 
 // App version shown in the header and Settings. Update with: node bump.cjs <version>
-export const APP_VERSION = '6.5';
+export const APP_VERSION = '6.6';
 const REST_WARNING_SECONDS = 10;
 
 const CORE_PROGRESS_EXERCISES = ['squat', 'bench_press', 'overhead_press', 'deadlift'];
@@ -82,6 +83,7 @@ class App {
         this._lastBodyInsights = null;
 
         this.library = new LibraryUI(this);
+        this.checkin = new CheckinUI(this);
 
         this.init();
     }
@@ -97,7 +99,8 @@ class App {
         // Listen for Supabase sync updates
         store.onSyncChange((info) => {
             this.updateSyncStatusUI(info);
-            if (info.dataChanged && this.currentView !== 'workout') {
+            const typing = this.currentView === 'checkin' && this.checkin.isEditing();
+            if (info.dataChanged && this.currentView !== 'workout' && !typing) {
                 this.applyAccessibilitySettings();
                 this.renderView(this.currentView);
             }
@@ -444,7 +447,7 @@ class App {
         });
 
         document.getElementById('btn-reset-data').addEventListener('click', () => {
-            if (confirm("Are you sure you want to reset all workout data and history? This cannot be undone.")) {
+            if (confirm("Are you sure you want to reset all workout data, check-ins and history? This cannot be undone.")) {
                 store.resetAllData(true);
                 alert("Data has been reset.");
                 this.closeModal('modal-settings');
@@ -459,7 +462,8 @@ class App {
 
         // Update tabs active state
         document.querySelectorAll('.nav-tab').forEach(tab => {
-            if (tab.getAttribute('data-view') === viewName) {
+            // Check-ins open from Home, so Home stays marked
+            if (tab.getAttribute('data-view') === (viewName === 'checkin' ? 'home' : viewName)) {
                 tab.classList.add('active');
             } else {
                 tab.classList.remove('active');
@@ -483,6 +487,9 @@ class App {
                 break;
             case 'workout':
                 this.renderWorkoutView();
+                break;
+            case 'checkin':
+                this.checkin.render();
                 break;
             case 'progress':
                 this.renderProgressView();
@@ -599,6 +606,7 @@ class App {
         document.getElementById('btn-home-end').style.display = inProgress === routine.id ? '' : 'none';
 
         this.renderHomeWeight();
+        this.checkin.renderHomeRow();
 
         // Stats line
         document.getElementById('home-weekly-volume').textContent = `${store.getVolumeThisWeek().toLocaleString()} kg`;
