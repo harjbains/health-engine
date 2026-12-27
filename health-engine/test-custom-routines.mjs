@@ -198,6 +198,55 @@ const countBefore = store.getSessions().length;
 assert(store.finishActiveWorkout() === null && store.getSessions().length === countBefore, 'A workout with nothing logged is not saved');
 assert(store.getActiveWorkout() === null, 'No workout is left open');
 
+// --- Exercise images are protected (v6.5) ---
+const img = (id) => store.getExercise(id).mediaUrl;
+const A1 = 'https://example.com/new-squat.gif';
+store.saveExerciseDetails('squat', { mediaUrl: A1, mediaType: 'image' });
+const goodSnap = JSON.parse(JSON.stringify(store.getConfigSnapshot()));
+
+store.saveExerciseDetails('squat', { notes: 'New note' });
+assert(img('squat') === A1, 'Editing other details leaves the image alone');
+store.updateExercise('squat', { mediaUrl: '', increment: 5 });
+assert(img('squat') === A1, 'Other code paths cannot clear an image');
+
+store.applyConfigSnapshot({ exerciseMeta: { squat: { mediaUrl: 'https://example.com/old.gif', notes: 'x' } } });
+assert(img('squat') === A1, 'A cloud copy from an older app version cannot replace an image');
+store._mergeImages({ squat: { url: 'https://example.com/old.gif', type: 'image', at: 1 } });
+assert(img('squat') === A1, 'An older choice from another device cannot replace an image');
+store._mergeImages({ squat: { url: '', type: '', at: 1 } });
+assert(img('squat') === A1, 'An older removal cannot delete an image');
+assert(store._mergeImages({}) === true, 'A cloud copy without the image gets it back');
+
+const backupWithout = JSON.parse(store.exportData ? store.exportData() : '{}');
+Object.values(backupWithout.exercises).forEach(e => { e.mediaUrl = 'https://example.com/backup.gif'; });
+delete backupWithout.exerciseImages;
+store.importData(JSON.stringify(backupWithout));
+assert(img('squat') === A1, 'Restoring an old backup keeps the image');
+store.resetAllData(false);
+assert(img('squat') === A1, 'Resetting all data keeps the image');
+store.init();
+assert(img('squat') === A1, 'Reopening the app keeps the image');
+
+store.saveExerciseDetails('squat', { mediaUrl: '', mediaType: '' });
+assert(img('squat') === '', 'The user can remove an image');
+store._mergeImages(goodSnap.exerciseImages);
+assert(img('squat') === '', 'A removed image does not come back from an older copy');
+store._mergeImages({ squat: { url: A1, type: 'image', at: Date.now() + 5000 } });
+assert(img('squat') === A1, 'A newer upload on another device arrives here');
+
+// First open of v6.5: old images are cleared once, and noted so they can be restored
+localStorage.removeItem('ss_exercise_images_v1');
+localStorage.removeItem('ss_removed_images_v1');
+const raw = JSON.parse(localStorage.getItem('ss_exercises_v1'));
+raw.squat.mediaUrl = 'idb:m_1_old';
+localStorage.setItem('ss_exercises_v1', JSON.stringify(raw));
+store.init();
+assert(img('squat') === '', 'Old images are cleared on the first open');
+assert(JSON.parse(localStorage.getItem('ss_removed_images_v1')).images.squat.url === 'idb:m_1_old', 'Old choices are noted for a restore');
+store.saveExerciseDetails('squat', { mediaUrl: A1, mediaType: 'image' });
+store.init();
+assert(img('squat') === A1, 'The clean-up never runs twice');
+
 if (failed) {
     console.error(`\n${failed} test(s) failed`);
     process.exit(1);

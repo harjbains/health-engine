@@ -14,11 +14,14 @@ const STORAGE_KEYS = {
     ACTIVE_WORKOUT: 'ss_active_workout_v1',
     BODY_ENTRIES: 'ss_body_entries_v1',
     ROUTINES: 'ss_routines_v1',
-    CONFIG_UPDATED_AT: 'ss_config_updated_at_v1'
+    CONFIG_UPDATED_AT: 'ss_config_updated_at_v1',
+    EXERCISE_IMAGES: 'ss_exercise_images_v1',
+    REMOVED_IMAGES: 'ss_removed_images_v1'
 };
 
-// Exercise fields that live only in the app config (not in ss_exercises columns)
-export const EXERCISE_META_FIELDS = ['custom', 'archived', 'mediaUrl', 'mediaType', 'notes', 'minWeight', 'startFrom', 'equipment'];
+// Exercise fields that live only in the app config (not in ss_exercises columns).
+// Images are not here on purpose: see EXERCISE IMAGES in the Store.
+export const EXERCISE_META_FIELDS = ['custom', 'archived', 'notes', 'minWeight', 'startFrom', 'equipment'];
 
 export const EQUIPMENT_TYPES = [
     { id: 'barbell', label: 'Barbell' },
@@ -364,6 +367,7 @@ class Store {
             this.exercises = JSON.parse(JSON.stringify(DEFAULT_EXERCISES));
             this.saveExercises();
         }
+        this._startImageRecord();
 
         // Load or initialize settings
         const storedSettings = localStorage.getItem(STORAGE_KEYS.SETTINGS);
@@ -447,7 +451,95 @@ class Store {
         localStorage.setItem(STORAGE_KEYS.BODY_ENTRIES, JSON.stringify(this.bodyEntries));
     }
 
+    // =========================================================================
+    // EXERCISE IMAGES – protected
+    // Which image each exercise shows is kept in its own record: { id: { url, type, at } }.
+    // Only setExerciseImage() changes it, and only the exercise editor calls that. The mediaUrl
+    // on an exercise is a copy, refreshed on every save, so sync, app updates, a restored
+    // backup or a data reset can't replace or remove an image. An empty url means the user
+    // removed the image. Between devices, the user's newest choice for each exercise wins.
+    // =========================================================================
+
+    // Always read from storage, so another open tab's change is never written over
+    _readImages() {
+        try {
+            const data = JSON.parse(localStorage.getItem(STORAGE_KEYS.EXERCISE_IMAGES) || '{}');
+            return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    _writeImages(images) {
+        localStorage.setItem(STORAGE_KEYS.EXERCISE_IMAGES, JSON.stringify(images));
+    }
+
+    // v6.5 starts with no images, as Harj asked. The earlier choices are noted under
+    // REMOVED_IMAGES (the files stay on the phone too), so they can be brought back.
+    _startImageRecord() {
+        if (localStorage.getItem(STORAGE_KEYS.EXERCISE_IMAGES) === null) {
+            const old = {};
+            Object.values(this.exercises).forEach(ex => {
+                if (ex.mediaUrl) old[ex.id] = { url: ex.mediaUrl, type: ex.mediaType || '' };
+            });
+            if (localStorage.getItem(STORAGE_KEYS.REMOVED_IMAGES) === null) {
+                localStorage.setItem(STORAGE_KEYS.REMOVED_IMAGES, JSON.stringify({ at: Date.now(), images: old }));
+            }
+            this._writeImages({});
+        }
+        this.saveExercises();
+    }
+
+    // When the old images were cleared on this device (ms)
+    getImagesClearedAt() {
+        try {
+            return Number(JSON.parse(localStorage.getItem(STORAGE_KEYS.REMOVED_IMAGES)).at) || 0;
+        } catch (e) {
+            return 0;
+        }
+    }
+
+    _applyImages() {
+        const images = this._readImages();
+        Object.values(this.exercises).forEach(ex => {
+            const img = images[ex.id];
+            ex.mediaUrl = (img && img.url) || '';
+            ex.mediaType = (img && img.url && img.type) || '';
+        });
+    }
+
+    // The user picked, replaced or (empty url) removed an exercise's image
+    setExerciseImage(id, url, type = '') {
+        const images = this._readImages();
+        const prev = images[id];
+        if (((prev && prev.url) || '') === (url || '')) return;
+        images[id] = { url: url || '', type: url ? type : '', at: Math.max(Date.now(), ((prev && prev.at) || 0) + 1) };
+        this._writeImages(images);
+    }
+
+    // Takes in images from the cloud or a backup. Only a newer choice by the user counts.
+    // Returns true when this device knows something the other copy doesn't.
+    _mergeImages(incoming) {
+        const other = incoming && typeof incoming === 'object' ? incoming : {};
+        const images = this._readImages();
+        let changed = false;
+        Object.entries(other).forEach(([id, img]) => {
+            if (!img || typeof img.url !== 'string' || !Number(img.at)) return;
+            // "idb:" files exist only on the device that saved them
+            if (img.url.startsWith('idb:')) return;
+            if (images[id] && images[id].at >= img.at) return;
+            images[id] = { url: img.url, type: img.type || '', at: img.at };
+            changed = true;
+        });
+        if (changed) {
+            this._writeImages(images);
+            this.saveExercises();
+        }
+        return Object.entries(images).some(([id, img]) => !other[id] || !(other[id].at >= img.at));
+    }
+
     saveExercises() {
+        this._applyImages();
         localStorage.setItem(STORAGE_KEYS.EXERCISES, JSON.stringify(this.exercises));
     }
 
@@ -531,6 +623,7 @@ class Store {
             version: 1,
             routines: this.routines,
             exerciseMeta,
+            exerciseImages: this._readImages(),
             textScale: this.settings.textScale || 1,
             theme: this.settings.theme === 'dark' ? 'dark' : 'light',
             showExerciseMedia: this.settings.showExerciseMedia !== false
@@ -543,22 +636,13 @@ class Store {
             this.routines = data.routines;
             localStorage.setItem(STORAGE_KEYS.ROUTINES, JSON.stringify(this.routines));
         }
-        let keptLocalMedia = false;
         if (data.exerciseMeta && typeof data.exerciseMeta === 'object') {
             Object.entries(data.exerciseMeta).forEach(([id, meta]) => {
                 if (!this.exercises[id]) return;
                 const prev = this.exercises[id];
                 const next = { ...prev };
                 EXERCISE_META_FIELDS.forEach(f => { delete next[f]; });
-                const merged = { ...next, ...meta };
-                // A GIF saved on this device only ("idb:") can't be known to another device,
-                // so an older or other copy without it must not wipe it.
-                if (String(prev.mediaUrl || '').startsWith('idb:') && !merged.mediaUrl) {
-                    merged.mediaUrl = prev.mediaUrl;
-                    merged.mediaType = prev.mediaType || '';
-                    keptLocalMedia = true;
-                }
-                this.exercises[id] = merged;
+                this.exercises[id] = { ...next, ...meta };
             });
             this.saveExercises();
         }
@@ -566,13 +650,20 @@ class Store {
         if (data.theme === 'dark' || data.theme === 'light') this.settings.theme = data.theme;
         if (data.showExerciseMedia !== undefined) this.settings.showExerciseMedia = data.showExerciseMedia !== false;
         this.saveSettings();
-        return keptLocalMedia;
     }
 
     _touchConfig() {
         this.configUpdatedAt = new Date().toISOString();
         localStorage.setItem(STORAGE_KEYS.CONFIG_UPDATED_AT, this.configUpdatedAt);
-        this._runCloudOp(() => db.upsertConfig(this.getConfigSnapshot(), this.configUpdatedAt));
+        this._runCloudOp(() => this._pushConfig());
+    }
+
+    // Saving replaces the whole cloud row, so first take in any newer images it holds
+    async _pushConfig() {
+        const res = await db.fetchConfig();
+        if (res.status !== 'ok') return res;
+        if (res.config && res.config.data) this._mergeImages(res.config.data.exerciseImages);
+        return db.upsertConfig(this.getConfigSnapshot(), this.configUpdatedAt);
     }
 
     async _syncConfig() {
@@ -586,21 +677,24 @@ class Store {
         }
         const cloudTime = new Date(res.config.updatedAt || 0).getTime();
         const localTime = new Date(this.configUpdatedAt || 0).getTime();
+        const before = JSON.stringify(this.getConfigSnapshot());
+        const cloudMissesImages = this._mergeImages(res.config.data && res.config.data.exerciseImages);
         if (cloudTime > localTime) {
-            const before = JSON.stringify(this.getConfigSnapshot());
-            const keptLocalMedia = this.applyConfigSnapshot(res.config.data);
+            this.applyConfigSnapshot(res.config.data);
             this.configUpdatedAt = res.config.updatedAt;
             localStorage.setItem(STORAGE_KEYS.CONFIG_UPDATED_AT, this.configUpdatedAt);
-            // put this device's GIF links back into the cloud copy too
-            if (keptLocalMedia) this._touchConfig();
+            // put this device's images back into the cloud copy too
+            if (cloudMissesImages) this._touchConfig();
             // an older copy from another device may predate the plan: add it back
             this.addPureHimPlan();
             return { status: 'ok', changed: before !== JSON.stringify(this.getConfigSnapshot()) };
         }
         if (localTime > cloudTime) {
             await db.upsertConfig(this.getConfigSnapshot(), this.configUpdatedAt);
+        } else if (cloudMissesImages) {
+            this._touchConfig();
         }
-        return { status: 'ok', changed: false };
+        return { status: 'ok', changed: before !== JSON.stringify(this.getConfigSnapshot()) };
     }
 
     clampTextScale(val) {
@@ -656,20 +750,20 @@ class Store {
             custom: true,
             archived: false,
             notes: fields.notes || '',
-            mediaUrl: fields.mediaUrl || '',
-            mediaType: fields.mediaType || '',
             startFrom: fields.startFrom === 'progression' ? 'progression' : 'last',
             equipment: EQUIPMENT_TYPES.some(t => t.id === fields.equipment) ? fields.equipment : 'other',
             minWeight: Number(fields.minWeight) || 0
         };
         this.exercises[id] = ex;
+        if (fields.mediaUrl) this.setExerciseImage(id, fields.mediaUrl, fields.mediaType);
         this.saveExercises();
         this._runCloudOp(() => db.upsertExercise(ex));
         this._touchConfig();
         return ex;
     }
 
-    // Edit any exercise (built-in or custom), including its GIF and notes
+    // Edit any exercise (built-in or custom), including its notes. Pass mediaUrl only when the
+    // user changed the image; without it the image is left alone.
     saveExerciseDetails(id, fields) {
         const ex = this.exercises[id];
         if (!ex) return null;
@@ -683,9 +777,10 @@ class Store {
         }
         if (fields.minWeight !== undefined && Number.isFinite(Number(fields.minWeight))) next.minWeight = Math.max(0, Number(fields.minWeight));
         if (fields.equipment !== undefined && EQUIPMENT_TYPES.some(t => t.id === fields.equipment)) next.equipment = fields.equipment;
-        ['notes', 'mediaUrl', 'mediaType', 'startFrom'].forEach(f => {
+        ['notes', 'startFrom'].forEach(f => {
             if (fields[f] !== undefined) next[f] = fields[f] || '';
         });
+        if (fields.mediaUrl !== undefined) this.setExerciseImage(id, fields.mediaUrl, fields.mediaType);
         this.exercises[id] = next;
         this.saveExercises();
         this._runCloudOp(() => db.upsertExercise(next));
@@ -1581,7 +1676,8 @@ class Store {
             sessions: this.sessions,
             settings: this.settings,
             bodyEntries: this.bodyEntries,
-            routines: this.routines
+            routines: this.routines,
+            exerciseImages: this._readImages()
         }, null, 2);
     }
 
@@ -1592,6 +1688,7 @@ class Store {
                 throw new Error("Invalid backup file: Missing exercises or sessions.");
             }
             this.exercises = data.exercises;
+            this._mergeImages(data.exerciseImages);
             this.sessions = data.sessions;
             if (data.settings) {
                 this.settings = { ...DEFAULT_SETTINGS, ...data.settings };
@@ -1632,7 +1729,10 @@ class Store {
         this.settings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
         this.activeWorkout = null;
         this.routines = buildDefaultRoutines(this.exercises);
+        // Workout data goes; exercise images stay
+        const keep = [STORAGE_KEYS.EXERCISE_IMAGES, STORAGE_KEYS.REMOVED_IMAGES].map(k => [k, localStorage.getItem(k)]);
         localStorage.clear();
+        keep.forEach(([k, v]) => { if (v !== null) localStorage.setItem(k, v); });
         this.saveRoutines();
         this.saveExercises();
         this.saveSessions();
