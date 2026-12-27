@@ -1,8 +1,8 @@
 /**
  * Daily, weekly and monthly check-ins: records and the figures worked out from them.
  *
- * Check-ins are kept on this device only (and in the backup file). They are NOT sent to
- * Supabase: the app has no login yet, so its tables are readable by anyone with the public key.
+ * Check-ins are saved on this device first. They go to Supabase only while the owner is signed in,
+ * into a table that private_login_supabase.sql creates as owner-only (see store._syncCheckins).
  * Body weight, waist, chest and hips stay in the existing body records, and workouts in the
  * existing workout log. Nothing here copies them.
  */
@@ -78,7 +78,11 @@ export function monthRange(monthKey) {
 function readAll() {
     let data = null;
     try { data = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch (e) { data = null; }
-    const out = { version: 1, proteinTarget: (data && Number(data.proteinTarget)) || null };
+    const out = {
+        version: 1,
+        proteinTarget: (data && Number(data.proteinTarget)) || null,
+        proteinTargetAt: (data && data.proteinTargetAt) || ''
+    };
     SECTIONS.forEach(s => {
         out[s] = data && data[s] && typeof data[s] === 'object' && !Array.isArray(data[s]) ? data[s] : {};
     });
@@ -89,6 +93,12 @@ function writeAll(data) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
 }
 
+// Told about answers entered on this device, so they can be synced
+let changeListener = null;
+function changed() {
+    if (changeListener) changeListener();
+}
+
 function patchRecord(section, key, patch) {
     const all = readAll();
     const next = { ...(all[section][key] || {}), ...patch, updatedAt: new Date().toISOString() };
@@ -96,6 +106,7 @@ function patchRecord(section, key, patch) {
     Object.keys(next).forEach(k => { if (next[k] === null || next[k] === undefined || next[k] === '') delete next[k]; });
     all[section][key] = next;
     writeAll(all);
+    changed();
     return next;
 }
 
@@ -112,7 +123,51 @@ export const checkins = {
     setProteinTarget(grams) {
         const all = readAll();
         all.proteinTarget = grams || null;
+        all.proteinTargetAt = new Date().toISOString();
         writeAll(all);
+        changed();
+    },
+
+    onChange(listener) { changeListener = listener; },
+
+    // One cloud row per day, week and month, plus one for the protein target
+    toRows() {
+        const all = readAll();
+        const rows = SECTIONS.flatMap(s => Object.entries(all[s]).map(([key, rec]) => (
+            { id: `${s}:${key}`, data: rec, updated_at: rec.updatedAt }
+        )));
+        if (all.proteinTargetAt) {
+            rows.push({
+                id: 'target',
+                data: { proteinTarget: all.proteinTarget, updatedAt: all.proteinTargetAt },
+                updated_at: all.proteinTargetAt
+            });
+        }
+        return rows;
+    },
+
+    // Takes in cloud rows (the newer copy of each wins). Returns whether anything here changed,
+    // and the rows the cloud is missing or has an older copy of.
+    mergeRows(rows) {
+        const before = JSON.stringify(readAll());
+        const incoming = { days: {}, weeks: {}, months: {} };
+        const cloudTimes = {};
+        rows.forEach(({ id, data }) => {
+            if (!data || typeof data !== 'object') return;
+            cloudTimes[id] = String(data.updatedAt || '');
+            const [section, key] = String(id).split(':');
+            if (id === 'target') {
+                incoming.proteinTarget = data.proteinTarget;
+                incoming.proteinTargetAt = data.updatedAt;
+            } else if (incoming[section] && key) {
+                incoming[section][key] = data;
+            }
+        });
+        this.importData(incoming);
+        return {
+            changed: before !== JSON.stringify(readAll()),
+            toPush: this.toRows().filter(r => !(r.id in cloudTimes) || String(r.updated_at || '') > cloudTimes[r.id])
+        };
     },
 
     exportData: readAll,
@@ -130,7 +185,11 @@ export const checkins = {
                 if (!mine || String(rec.updatedAt || '') > String(mine.updatedAt || '')) all[s][key] = rec;
             });
         });
-        if (!all.proteinTarget && Number(incoming.proteinTarget) > 0) all.proteinTarget = Number(incoming.proteinTarget);
+        const targetAt = String(incoming.proteinTargetAt || '');
+        if (targetAt > all.proteinTargetAt || (!all.proteinTargetAt && !all.proteinTarget)) {
+            all.proteinTarget = Number(incoming.proteinTarget) || null;
+            all.proteinTargetAt = targetAt;
+        }
         writeAll(all);
     }
 };

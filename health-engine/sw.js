@@ -3,12 +3,12 @@
  * Enables offline execution and caching for Android PWA installation
  */
 
-const CACHE_NAME = 'ss-tracker-v6.6';
+const CACHE_NAME = 'ss-tracker-v6.7';
 const ASSETS_TO_CACHE = [
     './',
     './index.html',
-    './css/styles.css?v=6.6',
-    './js/app.js?v=6.6',
+    './css/styles.css?v=6.7',
+    './js/app.js?v=6.7',
     './js/store.js',
     './js/scale-dial.js',
     './js/body-analytics.js',

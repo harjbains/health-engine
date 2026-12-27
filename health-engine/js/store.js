@@ -161,10 +161,12 @@ function buildDefaultRoutines(exercises = DEFAULT_EXERCISES) {
 
 class Store {
     constructor() {
-        this.syncStatus = 'idle'; // idle | syncing | synced | offline | setup_needed | error
+        this.syncStatus = 'idle'; // idle | syncing | synced | offline | setup_needed | signin_needed | error
         this.syncMessage = 'Connecting...';
         this.lastSyncedAt = null;
         this._syncListeners = new Set();
+        this.checkinsInCloud = false; // true once check-ins have synced to the private table
+        checkins.onChange(() => this._queueCheckinSync());
         this.init();
     }
 
@@ -209,6 +211,8 @@ class Store {
                 this.setSyncStatus('synced', 'Saved to Supabase');
             } else if (res.status === 'setup_needed') {
                 this.setSyncStatus('setup_needed', 'Run starting_strength_supabase.sql in Supabase');
+            } else if (res.status === 'signin_needed') {
+                this.setSyncStatus('signin_needed', 'Saved on this device. Sign in below to sync');
             } else if (res.status === 'offline') {
                 this.setSyncStatus('offline', 'Offline (saved locally)');
             } else if (res.status === 'error') {
@@ -229,6 +233,8 @@ class Store {
             if (res.status !== 'ok') {
                 if (res.status === 'setup_needed') {
                     this.setSyncStatus('setup_needed', 'Run starting_strength_supabase.sql in Supabase');
+                } else if (res.status === 'signin_needed') {
+                    this.setSyncStatus('signin_needed', 'Your data is private. Sign in below to sync');
                 } else if (res.status === 'offline') {
                     this.setSyncStatus('offline', 'Offline (using local data)');
                 } else {
@@ -270,7 +276,12 @@ class Store {
             const cloudExKeys = Object.keys(cloudExercises);
             if (cloudExKeys.length === 0) {
                 // First time setup: seed Supabase with local exercises
-                await db.upsertExercises(this.exercises);
+                const seedRes = await db.upsertExercises(this.exercises);
+                if (seedRes.status === 'signin_needed') {
+                    // Signed in, but the database belongs to a different login
+                    this.setSyncStatus('signin_needed', 'This login doesn\'t own the data. Sign in with the owner\'s email');
+                    return seedRes;
+                }
             } else if (localOnlySessions.length > 0) {
                 // Local has newer offline workouts; push updated local weights up
                 await db.upsertExercises(this.exercises);
@@ -312,7 +323,9 @@ class Store {
             // 4. Sync body measurements (if ss_body_measurements table is available)
             if (Array.isArray(res.bodyEntries)) {
                 const cloudBodyMap = new Map(res.bodyEntries.map(e => [e.id, e]));
-                const localOnlyBody = this.bodyEntries.filter(e => !cloudBodyMap.has(e.id));
+                // Missing from the cloud, or changed here while it couldn't be reached
+                const localOnlyBody = this.bodyEntries.filter(e => !cloudBodyMap.has(e.id)
+                    || new Date(e.updatedAt || 0) > new Date(cloudBodyMap.get(e.id).updatedAt || 0));
                 for (const localEntry of localOnlyBody) {
                     await db.upsertBodyEntry(localEntry);
                 }
@@ -339,6 +352,10 @@ class Store {
             const configRes = await this._syncConfig();
             if (configRes.changed) dataChanged = true;
 
+            // 6. Check-ins, only when signed in
+            const checkinRes = await this._syncCheckins();
+            if (checkinRes.changed) dataChanged = true;
+
             if (configRes.status === 'setup_needed' || this._needsRoutineSql) {
                 this.setSyncStatus('setup_needed', 'Run custom_routines_supabase.sql in Supabase to sync routines', dataChanged);
                 return { status: 'ok', dataChanged };
@@ -351,6 +368,48 @@ class Store {
             this.setSyncStatus('offline', 'Offline (using local data)');
             return { status: 'offline' };
         }
+    }
+
+    // Never sent without a login. The table itself only exists once it is owner-only.
+    async _syncCheckins() {
+        this.checkinsInCloud = false;
+        if (!(await db.getUserEmail())) return { status: 'signin_needed', changed: false };
+        const res = await db.fetchCheckins();
+        if (res.status !== 'ok') return { status: res.status, changed: false };
+        const { changed, toPush } = checkins.mergeRows(res.rows);
+        const pushRes = await db.upsertCheckins(toPush);
+        this.checkinsInCloud = pushRes.status === 'ok';
+        return { status: pushRes.status, changed };
+    }
+
+    // Shortly after the last answer, so a check-in is one upload rather than ten
+    _queueCheckinSync() {
+        if (!this._isBrowserRuntime()) return;
+        clearTimeout(this._checkinTimer);
+        this._checkinTimer = setTimeout(async () => {
+            try {
+                const res = await this._syncCheckins();
+                if (res.changed) this.setSyncStatus('synced', 'Synced with Supabase', true);
+            } catch (e) {
+                console.warn('Check-ins will sync later:', e);
+            }
+        }, 1500);
+    }
+
+    getUserEmail() {
+        return db.getUserEmail();
+    }
+
+    async signIn(email, password) {
+        const res = await db.signIn(email, password);
+        if (res.status === 'ok') await this.syncFromCloud();
+        return res;
+    }
+
+    async signOut() {
+        await db.signOut();
+        this.checkinsInCloud = false;
+        await this.syncFromCloud();
     }
 
     init() {
@@ -1732,8 +1791,9 @@ class Store {
         this.settings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
         this.activeWorkout = null;
         this.routines = buildDefaultRoutines(this.exercises);
-        // Workout data goes; exercise images stay
-        const keep = [STORAGE_KEYS.EXERCISE_IMAGES, STORAGE_KEYS.REMOVED_IMAGES].map(k => [k, localStorage.getItem(k)]);
+        // Workout data goes; exercise images and the login (sb-…) stay
+        const loginKeys = Object.keys(localStorage).filter(k => k.startsWith('sb-'));
+        const keep = [STORAGE_KEYS.EXERCISE_IMAGES, STORAGE_KEYS.REMOVED_IMAGES, ...loginKeys].map(k => [k, localStorage.getItem(k)]);
         localStorage.clear();
         keep.forEach(([k, v]) => { if (v !== null) localStorage.setItem(k, v); });
         this.saveRoutines();

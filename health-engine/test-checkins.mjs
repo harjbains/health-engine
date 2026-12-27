@@ -118,6 +118,24 @@ const old = JSON.parse(backup);
 delete old.checkins;
 store.importData(JSON.stringify(old));
 assert(checkins.getDay('2026-12-22').sleepHours === 8, 'A backup from before check-ins leaves them alone');
+// Sync between devices: the newer copy of each record wins
+const early = '2020-01-01T00:00:00Z';
+const late = '2099-01-01T00:00:00Z';
+checkins.setProteinTarget(150);
+const merged = checkins.mergeRows([
+    { id: 'days:2026-12-21', data: { sleepHours: 5, updatedAt: late } },
+    { id: 'days:2026-12-22', data: { sleepHours: 1, updatedAt: early } },
+    { id: 'target', data: { proteinTarget: 90, updatedAt: early } }
+]);
+const pushed = merged.toPush.map(r => r.id);
+assert(merged.changed && checkins.getDay('2026-12-21').sleepHours === 5, 'A newer cloud answer arrives here');
+assert(checkins.getDay('2026-12-22').sleepHours === 8 && checkins.getProteinTarget() === 150, 'An older cloud answer changes nothing');
+assert(!pushed.includes('days:2026-12-21') && pushed.includes('days:2026-12-22') && pushed.includes('months:2026-12') && pushed.includes('target'), 'Only newer or missing records are uploaded');
+assert(checkins.mergeRows(checkins.toRows()).toPush.length === 0, 'Nothing is uploaded when both sides match');
+localStorage.setItem('sb-test-auth-token', 'kept');
+store.resetAllData(false);
+assert(localStorage.getItem('sb-test-auth-token') === 'kept', 'Resetting all data keeps the login');
+
 localStorage.setItem('ss_checkins_v1', 'not json');
 assert(Object.keys(checkins.getDays()).length === 0, 'A damaged record does not break the app');
 assert(!JSON.stringify(store.getConfigSnapshot()).includes('checkins'), 'Check-ins are not part of the cloud config');
