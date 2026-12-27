@@ -223,7 +223,7 @@ export class CheckinUI {
         const shown = hasWeight ? toDisplayValue(entry.weightKg, 'weight', unit).toFixed(1) : '';
         const pain = day.pain && day.pain !== 'none';
         return this.card('Morning', `
-            ${this.numberField('weight', { label: 'Body weight', unit: unit === 'kg' ? 'kg' : 'lb', eg: unit === 'kg' ? '85.2' : '187.8' }, shown, 'data-weight="1"', hasWeight ? 'From your body records' : '')}
+            ${this.numberField('weight', { label: 'Body weight', unit: unit === 'kg' ? 'kg' : 'lb', eg: unit === 'kg' ? '85.2' : '187.8' }, shown, 'data-weight="1"', hasWeight ? 'From your body records' : 'Fills in after your scale sends it, or type it')}
             ${this.dayNumber('sleepHours', day)}
             ${this.scaleField('sleepQuality', 'Sleep quality', 1, 5, day.sleepQuality, 'Poor', 'Great')}
             ${this.dayNumber('restingHr', day)}
