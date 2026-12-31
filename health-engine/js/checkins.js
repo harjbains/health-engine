@@ -13,15 +13,14 @@ const SECTIONS = ['days', 'weeks', 'months'];
 export const TREADMILL_ID = 'custom_treadmill_walk';
 
 export const PAIN_LEVELS = [
-    { id: 'none', label: 'No' },
-    { id: 'mild', label: 'Mild' },
-    { id: 'persistent', label: 'Not going away' },
-    { id: 'significant', label: 'Bad or new' }
+    { id: 'none', label: 'None' },
+    { id: 'mild', label: 'Mild discomfort' },
+    { id: 'persistent', label: 'Persistent or getting worse' },
+    { id: 'significant', label: 'Significant or new symptoms' }
 ];
 
 export const PAIN_AREAS = ['Neck', 'Shoulder', 'Elbow', 'Wrist', 'Upper back', 'Lower back', 'Chest', 'Hip', 'Knee', 'Ankle'];
 
-// Asked by the v6.6 daily check-in, kept to show the days that have an answer
 export const MISSED_REASONS = [
     { id: 'tired', label: 'Too tired' },
     { id: 'pain', label: 'Pain or injury' },
@@ -301,8 +300,9 @@ export function summarise(source, from, to, today = toDateKey()) {
     const sum = (list) => list.reduce((n, v) => n + (Number(v) || 0), 0);
     const avgOf = (field) => average(days.map(d => d[field]));
 
-    // "Trained, not logged" (asked in v6.6) stops counting once a workout is logged that day
+    // An answer about a missed workout stops counting once a workout is logged that day
     const unlogged = days.filter(d => !loggedDates.has(d.date));
+    const missed = unlogged.filter(d => d.workout === 'missed');
     const treadmill = sum(sessions.map(treadmillMinutes));
     const otherCardio = sum(days.map(d => d.cardioMin));
 
@@ -314,30 +314,32 @@ export function summarise(source, from, to, today = toDateKey()) {
         sleepHours: avgOf('sleepHours'),
         sleepQuality: avgOf('sleepQuality'),
         restingHr: avgOf('restingHr'),
+        soreness: avgOf('soreness'),
         energy: avgOf('energy'),
         protein: avgOf('protein'),
         calories: avgOf('calories'),
         water: avgOf('water'),
         fibre: avgOf('fibre'),
+        proteinDays: source.proteinTarget
+            ? days.filter(d => Number(d.protein) >= source.proteinTarget).length
+            : null,
         loggedSessions: sessions.length,
         unloggedSessions: unlogged.filter(d => d.workout === 'trained').length,
+        missed,
         sets: sum(sessions.map(resistanceSets)),
         treadmill,
         otherCardio,
         cardio: treadmill + otherCardio,
+        distanceKm: sum(days.map(d => d.distanceKm)),
         pain: days.filter(d => d.pain && d.pain !== 'none'),
         painAnswers: days.filter(d => d.pain).length,
-        checkedDays: days.filter(isDayDone).length
+        mornings: days.filter(d => d.morningDoneAt).length,
+        evenings: days.filter(d => d.eveningDoneAt).length
     };
 }
 
-// Sleep, energy and pain answered, or finished in the longer v6.6 check-in
-export function isDayDone(day) {
-    return Boolean(day.morningDoneAt || (day.sleepQuality && day.energy && day.pain));
-}
-
 export function hasRecords(s) {
-    return s.loggedSessions > 0 || s.checkedDays > 0;
+    return s.loggedSessions > 0 || s.mornings > 0 || s.evenings > 0;
 }
 
 // Latest value of a body measurement in, and before, a month, plus the first one ever
@@ -358,7 +360,10 @@ export function measurementHistory(points, monthKey) {
 // Which check-in to offer on Home right now
 export function nextCheckin(source, now = new Date()) {
     const today = toDateKey(now);
-    if (!isDayDone(source.days[today] || {})) return { type: 'day', date: today };
+    const hour = now.getHours();
+    const day = source.days[today] || {};
+    if (!day.morningDoneAt && hour < 15) return { type: 'morning', date: today };
+    if (!day.eveningDoneAt && hour >= 17) return { type: 'evening', date: today };
 
     const weekday = now.getDay();
     if (weekday === 0 || weekday === 1) {

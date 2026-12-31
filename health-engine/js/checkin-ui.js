@@ -1,8 +1,5 @@
 /**
- * Check-ins screen and its row on Home.
- *   Day:   three taps (sleep, energy, pain). Weight and workout come from their own records.
- *   Week:  a recap worked out from the days, plus one tap.
- *   Month: the detailed one, with measurements, habits, strength and a written review.
+ * Check-ins screen (Day / Week / Month) and its row on Home.
  * Answers save as they are entered. Records and calculations live in checkins.js.
  */
 
@@ -10,33 +7,24 @@ import { store } from './store.js';
 import { playClickFeedback } from './audio.js';
 import { formatBodyValue, formatBodyDelta, toDisplayValue, fromDisplayValue } from './scale-dial.js';
 import {
-    checkins, summarise, loggedWorkout, benchmarkProgress, measurementHistory, nextCheckin, isDayDone,
+    checkins, summarise, loggedWorkout, benchmarkProgress, measurementHistory, nextCheckin,
     toDateKey, fromDateKey, addDays, addMonths, weekStartOf, monthRange,
     PAIN_LEVELS, PAIN_AREAS, MISSED_REASONS, BENCHMARK_LIFTS
 } from './checkins.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// Monthly habit boxes: accepted range and unit.
-// Ids match the daily averages in summarise(), so earlier daily entries show as a guide.
-const HABITS = {
-    sleepHours: { label: 'Sleep a night', unit: 'hours', min: 0, max: 24, eg: '7.5' },
-    protein: { label: 'Protein a day', unit: 'g', min: 0, max: 600, eg: '150', whole: true },
-    water: { label: 'Water a day', unit: 'litres', min: 0, max: 20, eg: '2.5' },
-    walkingMin: { label: 'Walking a week', unit: 'min', min: 0, max: 5000, eg: '120', whole: true, hint: 'Outside your logged workouts' },
+// Daily number boxes: accepted range and unit
+const NUMBER_FIELDS = {
+    sleepHours: { label: 'Sleep', unit: 'hours', min: 0, max: 24, eg: '7.5' },
     restingHr: { label: 'Resting heart rate', unit: 'bpm', min: 25, max: 220, eg: '58', whole: true, optional: true },
-    calories: { label: 'Calories a day', unit: 'kcal', min: 0, max: 15000, eg: '2500', whole: true, optional: true },
-    fibre: { label: 'Fibre a day', unit: 'g', min: 0, max: 200, eg: '30', whole: true, optional: true }
+    cardioMin: { label: 'Other cardio', unit: 'min', min: 0, max: 900, eg: '30', whole: true },
+    distanceKm: { label: 'Walking distance', unit: 'km', min: 0, max: 150, eg: '3', optional: true },
+    protein: { label: 'Protein', unit: 'g', min: 0, max: 600, eg: '150', whole: true },
+    water: { label: 'Water', unit: 'litres', min: 0, max: 20, eg: '2.5' },
+    calories: { label: 'Calories', unit: 'kcal', min: 0, max: 15000, eg: '2500', whole: true, optional: true },
+    fibre: { label: 'Fibre', unit: 'g', min: 0, max: 200, eg: '30', whole: true, optional: true }
 };
-
-const WEEK_FEEL = [{ id: 'tough', label: 'Tough' }, { id: 'ok', label: 'OK' }, { id: 'good', label: 'Good' }];
-
-// Answers the v6.6 daily check-in asked for. No longer asked, still shown on the days that have them.
-const EARLIER_ANSWERS = [
-    ['sleepHours', 'Sleep', 'h'], ['soreness', 'Soreness', 'of 10'], ['restingHr', 'Resting heart rate', 'bpm'],
-    ['cardioMin', 'Other cardio', 'min'], ['distanceKm', 'Walking', 'km'], ['protein', 'Protein', 'g'],
-    ['water', 'Water', 'L'], ['calories', 'Calories', 'kcal'], ['fibre', 'Fibre', 'g'], ['eveningEnergy', 'Evening energy', 'of 5']
-];
 
 // key = metric in scale-dial.js; own = kept in the monthly check-in (no column in body records)
 const MEASUREMENTS = [
@@ -103,13 +91,18 @@ export class CheckinUI {
     renderHomeRow() {
         const src = this.source();
         this.next = nextCheckin(src);
-        const titles = { day: 'Daily check-in', week: 'Weekly recap', month: 'Monthly check-in', none: 'Check-ins' };
+        const today = src.days[toDateKey()] || {};
+        const titles = {
+            morning: 'Morning check-in', evening: 'Evening check-in',
+            week: 'Weekly review', month: 'Monthly review', none: 'Check-ins'
+        };
         const subs = {
-            day: 'Three quick taps', week: 'See how your week went',
-            month: 'Measurements and progress', none: 'Done for today'
+            morning: 'About 2 minutes', evening: 'About 2 minutes',
+            week: 'Your week is ready to look over', month: 'Measurements and progress'
         };
         document.getElementById('home-checkin-title').textContent = titles[this.next.type];
-        document.getElementById('home-checkin-sub').textContent = subs[this.next.type];
+        document.getElementById('home-checkin-sub').textContent = subs[this.next.type]
+            || `Today: morning ${today.morningDoneAt ? 'done' : 'not done'}, evening ${today.eveningDoneAt ? 'done' : 'not done'}`;
         document.getElementById('home-checkin').classList.toggle('due', this.next.type !== 'none');
     }
 
@@ -122,6 +115,9 @@ export class CheckinUI {
         if (target && target.type === 'week') { this.tab = 'week'; this.week = target.date; }
         if (target && target.type === 'month') { this.tab = 'month'; this.month = target.date; }
         this.app.renderView('checkin');
+        if (target && target.type === 'evening') {
+            document.getElementById('ci-evening').scrollIntoView();
+        }
     }
 
     // ----- Shared pieces -----
@@ -170,6 +166,10 @@ export class CheckinUI {
                 autocomplete="off" placeholder="${esc(f.eg || '')}" value="${esc(value ?? '')}"><span class="ci-unit">${esc(f.unit)}</span></span></label>`;
     }
 
+    dayNumber(field, day) {
+        return this.numberField(field, NUMBER_FIELDS[field], day[field], `data-number="${field}"`);
+    }
+
     notesField(scope, field, value, label, placeholder) {
         return `<div class="ci-field"><label class="ci-label" for="ci-${field}">${esc(label)}</label>
             <textarea id="ci-${field}" data-notes="${field}" data-scope="${scope}" rows="2" maxlength="2000" placeholder="${esc(placeholder)}">${esc(value)}</textarea></div>`;
@@ -186,14 +186,18 @@ export class CheckinUI {
         return this.stat(label, a ? `${a.avg.toFixed(digits)}${unit}` : null, a ? `${a.n} of ${dayCount} day${dayCount === 1 ? '' : 's'}` : '');
     }
 
-    card(title, body) {
-        return `<section class="fx-card ci-card"><h2 class="ci-title">${esc(title)}</h2>${body}</section>`;
+    card(title, body, id = '') {
+        return `<section class="fx-card ci-card" ${id ? `id="${id}"` : ''}><h2 class="ci-title">${esc(title)}</h2>${body}</section>`;
     }
 
     storageNote() {
         return `<p class="ci-foot">${store.checkinsInCloud
             ? 'Check-ins sync privately with your login, and are part of your backup file in Settings.'
             : 'Check-ins are kept on this device only and are part of your backup file in Settings. Weight, waist, chest and hips sync with your body records as before.'}</p>`;
+    }
+
+    weightUnit() {
+        return (store.getSettings().bodyWeightUnit || 'kg') === 'kg' ? 'kg' : 'lbs';
     }
 
     lengthUnit() {
@@ -207,59 +211,99 @@ export class CheckinUI {
         const day = checkins.getDay(this.date);
         const isToday = this.date === today;
         const title = isToday ? 'Today' : this.date === addDays(today, -1) ? 'Yesterday' : fmtDate(this.date, { weekday: 'long' });
-        const done = isDayDone(day);
         return this.periodBar(title, fmtDate(this.date, { weekday: 'short', day: 'numeric', month: 'long' }), !isToday)
-            + `<section class="fx-card ci-card">
-                ${this.scaleField('sleepQuality', 'How did you sleep?', 1, 5, day.sleepQuality, 'Badly', 'Great')}
-                ${this.scaleField('energy', 'How is your energy?', 1, 5, day.energy, 'Drained', 'Full')}
-                <div class="ci-field"><div class="ci-label">Any pain?<small class="ci-note">Not normal muscle soreness</small></div>
-                    ${this.chips('pain', PAIN_LEVELS, day.pain, { label: 'Any pain?' })}</div>
-                ${day.pain && day.pain !== 'none' ? this.painHtml(day) : ''}
-                ${done ? `<p class="ci-done">✓ ${isToday ? 'Done for today' : 'Done'}</p>` : ''}
-            </section>`
-            + this.automaticHtml()
-            + this.earlierHtml(day)
+            + this.morningHtml(day)
+            + (isToday ? this.plannedHtml() : '')
+            + this.eveningHtml(day)
             + this.storageNote();
+    }
+
+    morningHtml(day) {
+        const entry = store.getBodyEntryByDate(this.date);
+        const unit = this.weightUnit();
+        const hasWeight = entry && Number(entry.weightKg) > 0;
+        const shown = hasWeight ? toDisplayValue(entry.weightKg, 'weight', unit).toFixed(1) : '';
+        const pain = day.pain && day.pain !== 'none';
+        return this.card('Morning', `
+            ${this.numberField('weight', { label: 'Body weight', unit: unit === 'kg' ? 'kg' : 'lb', eg: unit === 'kg' ? '85.2' : '187.8' }, shown, 'data-weight="1"', hasWeight ? 'From your body records' : 'Fills in after your scale sends it, or type it')}
+            ${this.dayNumber('sleepHours', day)}
+            ${this.scaleField('sleepQuality', 'Sleep quality', 1, 5, day.sleepQuality, 'Poor', 'Great')}
+            ${this.dayNumber('restingHr', day)}
+            ${this.scaleField('energy', 'Energy', 1, 5, day.energy, 'Drained', 'Full')}
+            ${this.scaleField('soreness', 'Muscle soreness from training', 0, 10, day.soreness, 'None', 'Extreme')}
+            <div class="ci-field"><div class="ci-label">Pain or discomfort<small class="ci-note">Joint pain, sharp pain or an injury. Not normal muscle soreness.</small></div>
+                ${this.chips('pain', PAIN_LEVELS, day.pain, { label: 'Pain or discomfort' })}</div>
+            ${pain ? this.painHtml(day) : ''}
+            ${this.notesField('day', 'morningNotes', day.morningNotes, 'Notes', 'Anything worth remembering')}
+            ${this.doneButton('morningDoneAt', day, 'Finish morning check-in')}`, 'ci-morning');
     }
 
     painHtml(day) {
         const messages = {
-            mild: 'Stop any exercise that makes it worse or changes how you move.',
+            mild: 'Stop any exercise that makes it worse, and note tomorrow whether it has changed.',
             persistent: 'Leave out any movement that brings it on. See a doctor or physiotherapist if it isn\'t settling.',
             significant: 'Don\'t train through this. Stop and have it checked by a doctor before you train again.'
         };
+        const severe = day.pain === 'significant' || day.pain === 'persistent' || day.painAffects === 'yes';
+        const text = day.painAffects === 'yes' && day.pain === 'mild'
+            ? 'It is changing how you move, so don\'t train the affected area today. See a doctor or physiotherapist if it isn\'t settling.'
+            : messages[day.pain];
         return `<div class="ci-field"><div class="ci-label">Where?</div>
-                ${this.chips('painAreas', PAIN_AREAS.map(a => ({ id: a, label: a })), day.painAreas || [], { label: 'Where is the pain?' })}</div>
-            <div class="ci-alert ${day.pain === 'mild' ? '' : 'severe'}" role="status"><strong>${esc(messages[day.pain])}</strong>
+                ${this.chips('painAreas', PAIN_AREAS.map(a => ({ id: a, label: a })), day.painAreas || [], { label: 'Where is the pain?' })}
+                <input id="ci-painOther" class="ci-text" data-notes="painOther" data-scope="day" type="text" maxlength="200" autocomplete="off" aria-label="Another place, or which side" placeholder="Another place, or which side" value="${esc(day.painOther)}"></div>
+            <div class="ci-field"><div class="ci-label">Does it affect normal movement?</div>
+                ${this.chips('painAffects', [{ id: 'no', label: 'No' }, { id: 'yes', label: 'Yes' }], day.painAffects, { label: 'Does it affect normal movement?' })}</div>
+            <div class="ci-alert ${severe ? 'severe' : ''}" role="status"><strong>${esc(text)}</strong>
                 <span>Chest pain or pressure, trouble breathing, fainting, or sudden weakness or numbness needs emergency help now.</span></div>`;
     }
 
-    // Weight and workout are never asked for: they are read from the scale and the workout log
-    automaticHtml() {
-        const entry = store.getBodyEntryByDate(this.date);
-        const weight = entry && Number(entry.weightKg) > 0
-            ? formatBodyValue(entry.weightKg, 'weight', store.getSettings().bodyWeightUnit || 'kg') : null;
+    plannedHtml() {
+        const active = store.getActiveWorkout();
         const logged = loggedWorkout(store.getSessions(), this.date, id => store.getRoutine(id));
-        const names = logged ? logged.sessions.map(s => store.getRoutineName(s.workoutType)).join(' + ') : '';
-        const parts = logged ? [`${logged.sets} set${logged.sets === 1 ? '' : 's'}`] : [];
-        if (logged && logged.treadmill) parts.push(`${logged.treadmill} min treadmill`);
-        if (logged && logged.status === 'partial') parts.push('partly completed');
-        return this.card('Filled in for you', `<div class="ci-auto">
-            <div><span>Weight</span><strong>${esc(weight || 'Not in yet')}</strong></div>
-            <div><span>Workout</span><strong>${esc(names || 'None logged')}</strong>${parts.length ? `<small>${esc(parts.join(', '))}</small>` : ''}</div>
-        </div>`);
+        if (logged) return '';
+        const routine = store.getRoutine(active && !active.isFinished ? active.workoutType : store.getNextWorkoutType());
+        if (!routine) return '';
+        const names = routine.exercises.map(i => store.getExercise(i.exerciseId)).filter(Boolean).map(ex => ex.name);
+        return this.card(active && !active.isFinished ? 'Workout in progress' : 'Next workout', `
+            <p class="ci-plan-name">${esc(routine.name)}</p>
+            <p class="ci-plan-list">${esc(names.join(', ') || 'No exercises yet')}</p>
+            <button id="ci-open-workout" type="button" class="fx-link-btn" data-act="workout" data-value="${esc(routine.id)}">Open workout</button>`);
     }
 
-    earlierHtml(day) {
-        const reasons = Object.fromEntries(MISSED_REASONS.map(r => [r.id, r.label.toLowerCase()]));
-        const workouts = { rest: 'Rest day', trained: 'Trained, not logged', missed: `Missed workout${day.missedReason ? ` (${reasons[day.missedReason] || day.missedReason})` : ''}` };
-        const lines = EARLIER_ANSWERS.filter(([f]) => day[f] !== undefined).map(([f, label, unit]) => `${label} ${day[f]} ${unit}`);
-        if (workouts[day.workout]) lines.push(workouts[day.workout]);
-        if (day.painOther) lines.push(`Pain: ${day.painOther}`);
-        if (day.painAffects) lines.push(`Pain ${day.painAffects === 'yes' ? 'affected' : 'didn\'t affect'} movement`);
-        [day.morningNotes, day.eveningNotes].filter(Boolean).forEach(note => lines.push(note));
-        if (lines.length === 0) return '';
-        return this.card('Also recorded', `<ul class="ci-list ci-list-first">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`);
+    eveningHtml(day) {
+        const logged = loggedWorkout(store.getSessions(), this.date, id => store.getRoutine(id));
+        let workout;
+        if (logged) {
+            const names = logged.sessions.map(s => store.getRoutineName(s.workoutType)).join(' + ');
+            const parts = [`${logged.exercises} exercise${logged.exercises === 1 ? '' : 's'}`, `${logged.sets} set${logged.sets === 1 ? '' : 's'}`];
+            if (logged.treadmill) parts.push(`${logged.treadmill} min treadmill`);
+            workout = `<div class="ci-logged"><strong>${logged.status === 'yes' ? 'Completed' : 'Partly completed'}: ${esc(names)}</strong>
+                <span>${esc(parts.join(', '))}. From your workout log.</span></div>`;
+        } else {
+            workout = `${this.chips('workout', [
+                { id: 'rest', label: 'Rest day' }, { id: 'missed', label: 'Missed it' }, { id: 'trained', label: 'Trained, not logged' }
+            ], day.workout, { label: 'Workout' })}
+            <small class="ci-note">No workout is logged for this day.</small>
+            ${day.workout === 'missed' ? `<div class="ci-sub"><div class="ci-label">Why?</div>${this.chips('missedReason', MISSED_REASONS, day.missedReason, { label: 'Why was it missed?' })}</div>` : ''}`;
+        }
+        return this.card('Evening', `
+            <div class="ci-field"><div class="ci-label">Workout</div>${workout}</div>
+            ${this.numberField('cardioMin', NUMBER_FIELDS.cardioMin, day.cardioMin, 'data-number="cardioMin"',
+                logged && logged.treadmill ? 'Leave out the treadmill, it is already counted' : 'Walks or anything not in your workout log')}
+            ${this.dayNumber('distanceKm', day)}
+            ${this.dayNumber('protein', day)}
+            ${this.dayNumber('water', day)}
+            ${this.dayNumber('calories', day)}
+            ${this.dayNumber('fibre', day)}
+            ${this.scaleField('eveningEnergy', 'Energy', 1, 5, day.eveningEnergy, 'Drained', 'Full')}
+            ${this.notesField('day', 'eveningNotes', day.eveningNotes, 'Notes', 'How did today go?')}
+            ${this.doneButton('eveningDoneAt', day, 'Finish evening check-in')}`, 'ci-evening');
+    }
+
+    doneButton(field, record, label) {
+        return record[field]
+            ? '<p class="ci-done">✓ Done. Any changes save as you make them.</p>'
+            : `<button id="ci-${field}" type="button" class="fx-primary ci-finish" data-act="done" data-field="${field}">${esc(label)}</button>`;
     }
 
     // ----- Week -----
@@ -274,35 +318,24 @@ export class CheckinUI {
         const current = this.week === weekStartOf(today);
         const range = `${fmtDate(this.week, { day: 'numeric', month: 'short' })} to ${fmtDate(end, { day: 'numeric', month: 'short' })}`;
         const title = current ? 'This week' : this.week === addDays(weekStartOf(today), -7) ? 'Last week' : 'Week';
-        const unit = store.getSettings().bodyWeightUnit || 'kg';
-        const change = w.weight && prev.weight ? `${formatBodyDelta(w.weight.avg - prev.weight.avg, 'weight', unit)} from the week before` : '';
+        const planned = store.getRoutines().length;
+        const done = w.loggedSessions + w.unloggedSessions;
 
         return this.periodBar(title, range, !current)
-            + `<section class="fx-card ci-card">
-                <div class="ci-stats">
-                    ${this.stat('Workouts', `${w.loggedSessions + w.unloggedSessions} of ${store.getRoutines().length}`, current ? 'So far' : '')}
-                    ${this.stat('Cardio', `${w.cardio} min`)}
-                    ${this.stat('Average weight', w.weight ? formatBodyValue(w.weight.avg, 'weight', unit) : null, change)}
-                    ${this.avgStat('Sleep', w.sleepQuality, 1, ' of 5', w.dayCount)}
-                    ${this.avgStat('Energy', w.energy, 1, ' of 5', w.dayCount)}
-                    ${this.stat('Days with pain', w.painAnswers ? String(w.pain.length) : null, w.painAnswers ? `${w.painAnswers} of ${w.dayCount} days answered` : '')}
-                </div>
-                ${this.painList(w)}
-                <div class="ci-field"><div class="ci-label">How did the week feel?</div>
-                    ${this.chips('feel', WEEK_FEEL, record.feel, { label: 'How did the week feel?' })}</div>
-                ${record.weekNotes ? `<p class="ci-plan-list">Your note: ${esc(record.weekNotes)}</p>` : ''}
-                ${record.reviewedAt ? '<p class="ci-done">✓ Done</p>' : ''}
-            </section>`
+            + this.card('Body', this.bodyStats(w, prev, 'last week') + this.latestWaist(end))
+            + this.card('Training', `<div class="ci-stats">
+                ${this.stat('Workouts', `${done} of ${planned}`, `${Math.min(100, Math.round((done / Math.max(1, planned)) * 100))}%${current ? ' so far' : ''}${w.unloggedSessions ? `, ${w.unloggedSessions} not logged` : ''}`)}
+                ${this.stat('Working sets', String(w.sets), `Last week ${prev.sets}`)}
+                ${this.stat('Cardio', `${w.cardio} min`, `Treadmill ${w.treadmill}, other ${w.otherCardio}`)}
+                ${this.stat('Walking distance', w.distanceKm ? `${w.distanceKm.toFixed(1)} km` : null)}
+            </div>`)
+            + this.card('Recovery', this.recoveryStats(w))
+            + this.card('Nutrition', this.nutritionStats(w))
+            + this.missingHtml(w)
+            + this.card('Your review', `
+                ${this.notesField('week', 'weekNotes', record.weekNotes, 'What went well, and what will you change?', 'Your own notes for this week')}
+                ${this.doneButton('reviewedAt', record, 'Mark week as reviewed')}`)
             + this.storageNote();
-    }
-
-    painList(s) {
-        const levels = Object.fromEntries(PAIN_LEVELS.map(p => [p.id, p.label.toLowerCase()]));
-        if (s.pain.length === 0) return '';
-        return `<ul class="ci-list">${s.pain.map(d => {
-            const where = [...(d.painAreas || []), d.painOther].filter(Boolean).join(', ') || 'Pain';
-            return `<li>${esc(fmtDate(d.date, { weekday: 'short', day: 'numeric', month: 'short' }))}: ${esc(where)}, ${esc(levels[d.pain] || d.pain)}</li>`;
-        }).join('')}</ul>`;
     }
 
     bodyStats(s, prev, prevName) {
@@ -317,38 +350,55 @@ export class CheckinUI {
         </div>`;
     }
 
-    recoveryStats(s) {
-        const n = s.dayCount;
-        return `<div class="ci-stats">
-                ${this.avgStat('Sleep quality', s.sleepQuality, 1, ' of 5', n)}
-                ${this.avgStat('Energy', s.energy, 1, ' of 5', n)}
-                ${this.stat('Days with pain', s.painAnswers ? String(s.pain.length) : null, s.painAnswers ? `${s.painAnswers} of ${n} days answered` : '')}
-            </div>${this.painList(s)}`;
+    latestWaist(end) {
+        const e = store.getBodyEntries().find(x => x.date <= end && Number(x.waistCm) > 0);
+        return `<div class="ci-stats">${this.stat('Latest waist', e ? formatBodyValue(e.waistCm, 'waist', this.lengthUnit()) : null, e ? fmtDate(e.date, { day: 'numeric', month: 'short' }) : '')}</div>`;
     }
 
-    // Typical figures for the month, asked once instead of every day
-    habitsHtml(record, m) {
-        const last = checkins.getMonth(addMonths(this.month, -1));
-        const target = checkins.getProteinTarget();
-        const boxes = Object.entries(HABITS).map(([id, f]) => {
-            const daily = m[id];
-            let note = f.hint || '';
-            if (last[id] !== undefined) note = `Last month ${last[id]} ${f.unit}`;
-            else if (daily) note = `Your daily entries average ${daily.avg.toFixed(f.whole ? 0 : 1)} ${f.unit} (${daily.n} day${daily.n === 1 ? '' : 's'})`;
-            return this.numberField(id, f, record[id], `data-number="${id}"`, note);
+    recoveryStats(s) {
+        const n = s.dayCount;
+        const levels = Object.fromEntries(PAIN_LEVELS.map(p => [p.id, p.label]));
+        const reasons = Object.fromEntries(MISSED_REASONS.map(r => [r.id, r.label.toLowerCase()]));
+        const pain = s.pain.map(d => {
+            const where = [...(d.painAreas || []), d.painOther].filter(Boolean).join(', ');
+            return `<li>${esc(fmtDate(d.date, { weekday: 'short', day: 'numeric', month: 'short' }))}: ${esc(levels[d.pain] || d.pain)}${where ? ` (${esc(where)})` : ''}${d.painAffects === 'yes' ? ', affecting movement' : ''}</li>`;
         }).join('');
-        return `<p class="ci-plan-list">Your best estimate for a typical day or week this month.</p>${boxes}
-            ${this.numberField('proteinTarget', { label: 'Daily protein target', unit: 'g', eg: '150', whole: true, optional: true }, target, 'data-target="1"')}
-            ${this.scaleField('soreness', 'Usual muscle soreness', 0, 10, record.soreness, 'None', 'Extreme')}`;
+        const missed = s.missed.map(d => `<li>${esc(fmtDate(d.date, { weekday: 'short', day: 'numeric', month: 'short' }))}: missed workout${d.missedReason ? `, ${esc(reasons[d.missedReason] || d.missedReason)}` : ''}</li>`).join('');
+        return `<div class="ci-stats">
+                ${this.avgStat('Sleep', s.sleepHours, 1, ' h', n)}
+                ${this.avgStat('Sleep quality', s.sleepQuality, 1, ' of 5', n)}
+                ${this.avgStat('Energy', s.energy, 1, ' of 5', n)}
+                ${this.avgStat('Soreness', s.soreness, 1, ' of 10', n)}
+                ${this.avgStat('Resting heart rate', s.restingHr, 0, ' bpm', n)}
+                ${this.stat('Pain reports', s.painAnswers ? String(s.pain.length) : null, s.painAnswers ? `${s.painAnswers} of ${n} days answered` : '')}
+            </div>${pain || missed ? `<ul class="ci-list">${pain}${missed}</ul>` : ''}`;
+    }
+
+    nutritionStats(s) {
+        const n = s.dayCount;
+        const target = checkins.getProteinTarget();
+        return `<div class="ci-stats">
+                ${this.avgStat('Protein', s.protein, 0, ' g', n)}
+                ${this.stat('Days on protein target', target && s.protein ? `${s.proteinDays} of ${s.protein.n}` : null, target ? `Target ${target} g` : 'Set a target below')}
+                ${this.avgStat('Water', s.water, 1, ' L', n)}
+                ${this.avgStat('Calories', s.calories, 0, ' kcal', n)}
+                ${this.avgStat('Fibre', s.fibre, 0, ' g', n)}
+            </div>
+            ${this.numberField('proteinTarget', { label: 'Daily protein target', unit: 'g', eg: 'e.g. 150', whole: true }, target, 'data-target="1"')}`;
+    }
+
+    // Says plainly which daily answers the averages are missing
+    missingHtml(s) {
+        const gaps = [
+            ['weight', s.weight], ['sleep', s.sleepHours], ['energy', s.energy], ['soreness', s.soreness],
+            ['protein', s.protein], ['water', s.water]
+        ].map(([name, a]) => ({ name, missing: s.dayCount - (a ? a.n : 0) })).filter(g => g.missing > 0);
+        if (gaps.length === 0) return '';
+        return this.card('Missing information', `<p class="ci-plan-list">Averages only use the days you recorded. Days without an answer: ${
+            esc(gaps.map(g => `${g.name} ${g.missing}`).join(', '))}.</p>`);
     }
 
     // ----- Month -----
-
-    doneButton(field, record, label) {
-        return record[field]
-            ? '<p class="ci-done">✓ Done. Any changes save as you make them.</p>'
-            : `<button id="ci-${field}" type="button" class="fx-primary ci-finish" data-act="done" data-field="${field}">${esc(label)}</button>`;
-    }
 
     monthHtml() {
         const today = toDateKey();
@@ -367,19 +417,21 @@ export class CheckinUI {
             + this.card('Measurements', `
                 <p class="ci-plan-list">Measure at the same time of day, relaxed, with the tape in the same place. Use the same arm and leg each month.</p>
                 ${MEASUREMENTS.map(x => this.measurementRow(x)).join('')}`)
-            + this.card('Habits', this.habitsHtml(record, m))
             + this.card('Strength', this.strengthHtml())
             + this.card('Training', `<div class="ci-stats">
                 ${this.stat('Workouts', String(m.loggedSessions + m.unloggedSessions), `${prevName} ${prev.loggedSessions + prev.unloggedSessions}`)}
                 ${this.stat('Working sets', String(m.sets), `${prevName} ${prev.sets}`)}
                 ${this.stat('Cardio', `${m.cardio} min`, `${prevName} ${prev.cardio} min`)}
+                ${this.stat('Walking distance', m.distanceKm ? `${m.distanceKm.toFixed(1)} km` : null, prev.distanceKm ? `${prevName} ${prev.distanceKm.toFixed(1)} km` : '')}
             </div>`)
             + this.card('Recovery', this.recoveryStats(m))
+            + this.card('Nutrition', this.nutritionStats(m))
+            + this.missingHtml(m)
             + this.card('Your review', `
                 ${this.notesField('month', 'worked', record.worked, 'What is working?', '')}
                 ${this.notesField('month', 'notWorked', record.notWorked, 'What isn\'t working?', '')}
                 ${this.notesField('month', 'nextPlan', record.nextPlan, 'Plan for next month', '')}
-                ${this.doneButton('reviewedAt', record, 'Finish monthly check-in')}`)
+                ${this.doneButton('reviewedAt', record, 'Mark month as reviewed')}`)
             + this.storageNote();
     }
 
@@ -431,30 +483,33 @@ export class CheckinUI {
             if (this.tab === 'day') this.date = addDays(this.date, n);
             if (this.tab === 'week') this.week = addDays(this.week, n * 7);
             if (this.tab === 'month') this.month = addMonths(this.month, n);
+        } else if (act === 'workout') {
+            const active = store.getActiveWorkout();
+            this.app.homeRoutineId = raw;
+            this.app.renderView(active && !active.isFinished ? 'workout' : 'home');
+            return;
         } else if (act === 'pick') {
-            const record = { day: () => checkins.getDay(this.date), week: () => checkins.getWeek(this.week), month: () => checkins.getMonth(this.month) }[this.tab]();
             const value = /^\d+$/.test(raw) ? Number(raw) : raw;
             // Tapping the chosen answer again clears it
-            const patch = { [field]: record[field] === value ? null : value };
+            const patch = { [field]: checkins.getDay(this.date)[field] === value ? null : value };
             if (field === 'pain' && (patch.pain === 'none' || patch.pain === null)) {
                 Object.assign(patch, { painAreas: null, painOther: null, painAffects: null });
             }
-            // The one tap is the whole weekly check-in
-            if (field === 'feel') patch.reviewedAt = patch.feel ? new Date().toISOString() : null;
-            this.save(this.tab, patch);
+            if (field === 'workout' && patch.workout !== 'missed') patch.missedReason = null;
+            this.save('day', patch);
         } else if (act === 'toggle') {
             const list = checkins.getDay(this.date)[field] || [];
             const next = list.includes(raw) ? list.filter(v => v !== raw) : [...list, raw];
             this.save('day', { [field]: next.length ? next : null });
         } else if (act === 'done') {
             this.save(this.tab, { [field]: new Date().toISOString() });
-            this.app.showToast('Check-in saved');
+            this.app.showToast(this.tab === 'day' ? 'Check-in saved' : 'Review saved');
         }
         this.render();
     }
 
     handleInput(el) {
-        const { number, notes, scope, target, measure } = el.dataset;
+        const { number, notes, scope, weight, target, measure } = el.dataset;
         if (notes) {
             this.save(scope, { [notes]: el.value.trim() });
             return;
@@ -465,11 +520,15 @@ export class CheckinUI {
             el.value = el.defaultValue;
         };
         if (number) {
-            const f = HABITS[number];
+            const f = NUMBER_FIELDS[number];
             if (n !== null && !(n >= f.min && n <= f.max)) return reject(`${f.label}: enter ${f.min} to ${f.max} ${f.unit}`);
             const value = n !== null && f.whole ? Math.round(n) : n;
-            this.save('month', { [number]: value });
+            this.save('day', { [number]: value });
             el.value = value ?? '';
+        } else if (weight) {
+            const kg = n === null ? null : fromDisplayValue(n, 'weight', this.weightUnit());
+            if (kg !== null && !(kg > 20 && kg < 400)) return reject('Enter your weight, e.g. 85.2');
+            store.saveBodyEntry(this.date, { weightKg: kg });
         } else if (target) {
             if (n !== null && !(n >= 20 && n <= 600)) return reject('Enter a target from 20 to 600 g');
             checkins.setProteinTarget(n === null ? null : Math.round(n));
