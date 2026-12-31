@@ -13,7 +13,7 @@
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23000'/><text x='50' y='65' font-size='48' font-weight='900' fill='%2338bdf8' text-anchor='middle'>SS</text></svg>">
     
-    <link rel="stylesheet" href="css/styles.css?v=6.7">
+    <link rel="stylesheet" href="css/styles.css?v=6.8">
 </head>
 <body>
     <div id="app">
@@ -23,7 +23,7 @@
                 <div style="display: flex; align-items: center; gap: 8px;">
                     <span class="app-subtitle">Novice Linear Progression</span>
                     <span id="header-sync-badge" class="sync-pill syncing">DB: SYNCING</span>
-                    <span class="sync-pill app-version-label">v6.7</span>
+                    <span class="sync-pill app-version-label">v6.8</span>
                 </div>
                 <h1 class="app-title">STARTING STRENGTH</h1>
             </div>
@@ -50,25 +50,7 @@
                     <span class="ci-home-arrow" aria-hidden="true">›</span>
                 </button>
 
-                <!-- Routine tabs -->
-                <div id="home-routine-tabs" class="fx-tabs" role="tablist" aria-label="Routines"></div>
-
-                <!-- Selected routine: exercises with thumbnails -->
-                <div class="fx-card">
-                    <div class="fx-card-head">
-                        <div>
-                            <div class="fx-card-title">
-                                <span id="home-routine-name">Workout A</span>
-                                <span id="home-next-badge" class="fx-tag">NEXT UP</span>
-                            </div>
-                            <div id="home-routine-meta" class="fx-card-meta">Est. 30m, 3 exercises</div>
-                        </div>
-                        <button id="btn-home-edit-routine" class="fx-link-btn">Edit</button>
-                    </div>
-                    <div id="home-routine-exercises" class="fx-ex-list"></div>
-                </div>
-
-                <!-- Small stats line -->
+                <!-- Body weight and trend -->
                 <div id="home-weight-card" class="fx-weight-card">
                     <div class="fx-weight-head">
                         <div id="home-weight-open" class="fx-weight-open" role="button" tabindex="0" aria-label="Body weight, open Body">
@@ -86,21 +68,31 @@
                     <div id="home-weight-empty" class="fx-stat-sub fx-weight-empty">Tap + Log after you weigh in to start your trend.</div>
                 </div>
 
-                <div class="fx-stats">
-                    <div class="fx-stat">
-                        <div class="fx-stat-label">This week</div>
-                        <div id="home-weekly-volume" class="fx-stat-val">0 KG</div>
+                <!-- Sleep, heart rate, steps and the daily walk: js/dashboard.js -->
+                <div id="home-dash"></div>
+
+                <!-- Routine tabs -->
+                <div id="home-routine-tabs" class="fx-tabs" role="tablist" aria-label="Routines"></div>
+
+                <!-- Selected routine: exercises with thumbnails -->
+                <div class="fx-card">
+                    <div class="fx-card-head">
+                        <div>
+                            <div class="fx-card-title">
+                                <span id="home-routine-name">Workout A</span>
+                                <span id="home-next-badge" class="fx-tag">NEXT UP</span>
+                            </div>
+                            <div id="home-routine-meta" class="fx-card-meta">Est. 30m, 3 exercises</div>
+                        </div>
+                        <button id="btn-home-edit-routine" class="fx-link-btn">Edit</button>
                     </div>
-                    <div class="fx-stat">
-                        <div class="fx-stat-label">Last workout</div>
-                        <div id="home-last-workout" class="fx-stat-val">None yet</div>
-                        <div id="home-last-date" class="fx-stat-sub">-</div>
-                    </div>
-                    <div class="fx-stat">
-                        <div class="fx-stat-label">All time</div>
-                        <div id="home-total-volume" class="fx-stat-val">0 KG</div>
-                    </div>
+                    <details class="dash-exercises">
+                        <summary>Exercises and weights</summary>
+                        <div id="home-routine-exercises" class="fx-ex-list"></div>
+                    </details>
                 </div>
+
+                <div id="home-week" class="fx-card"></div>
 
                 <div class="fx-dock-spacer"></div>
                 <div class="fx-dock fx-dock-home">
@@ -694,7 +686,7 @@
                 <!-- Database Sync (Supabase) -->
                 <div class="card" style="margin-bottom: 18px; padding: 14px;">
                     <div class="card-title" style="font-size: calc(16px * var(--ts, 1));">DATABASE SYNC (SUPABASE)</div>
-                    <div style="font-size: calc(13px * var(--ts, 1)); font-weight: 700; color: var(--text-muted); margin-bottom: 6px;">App version: <span class="app-version-label">v6.7</span></div>
+                    <div style="font-size: calc(13px * var(--ts, 1)); font-weight: 700; color: var(--text-muted); margin-bottom: 6px;">App version: <span class="app-version-label">v6.8</span></div>
                     <div id="settings-db-status" style="font-size: calc(13px * var(--ts, 1)); font-weight: 700; color: var(--text-muted); margin-bottom: 10px;">
                         Checking database connection...
                     </div>
@@ -753,6 +745,6 @@
     </div>
 
     <!-- Scripts -->
-    <script type="module" src="js/app.js?v=6.7"></script>
+    <script type="module" src="js/app.js?v=6.8"></script>
 </body>
 </html>

@@ -9,7 +9,7 @@ import { formatBodyValue, formatBodyDelta, toDisplayValue, fromDisplayValue } fr
 import {
     checkins, summarise, loggedWorkout, benchmarkProgress, measurementHistory, nextCheckin,
     toDateKey, fromDateKey, addDays, addMonths, weekStartOf, monthRange,
-    PAIN_LEVELS, PAIN_AREAS, MISSED_REASONS, BENCHMARK_LIFTS
+    PAIN_LEVELS, PAIN_AREAS, MISSED_REASONS, BENCHMARK_LIFTS, OPTIONAL_PARTS
 } from './checkins.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -18,6 +18,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 const NUMBER_FIELDS = {
     sleepHours: { label: 'Sleep', unit: 'hours', min: 0, max: 24, eg: '7.5' },
     restingHr: { label: 'Resting heart rate', unit: 'bpm', min: 25, max: 220, eg: '58', whole: true, optional: true },
+    steps: { label: 'Steps', unit: 'steps', min: 0, max: 100000, eg: '4000', whole: true, optional: true },
     cardioMin: { label: 'Other cardio', unit: 'min', min: 0, max: 900, eg: '30', whole: true },
     distanceKm: { label: 'Walking distance', unit: 'km', min: 0, max: 150, eg: '3', optional: true },
     protein: { label: 'Protein', unit: 'g', min: 0, max: 600, eg: '150', whole: true },
@@ -93,7 +94,7 @@ export class CheckinUI {
         this.next = nextCheckin(src);
         const today = src.days[toDateKey()] || {};
         const titles = {
-            morning: 'Morning check-in', evening: 'Evening check-in',
+            morning: src.shown.evening ? 'Morning check-in' : 'Daily check-in', evening: 'Evening check-in',
             week: 'Weekly review', month: 'Monthly review', none: 'Check-ins'
         };
         const subs = {
@@ -102,7 +103,9 @@ export class CheckinUI {
         };
         document.getElementById('home-checkin-title').textContent = titles[this.next.type];
         document.getElementById('home-checkin-sub').textContent = subs[this.next.type]
-            || `Today: morning ${today.morningDoneAt ? 'done' : 'not done'}, evening ${today.eveningDoneAt ? 'done' : 'not done'}`;
+            || (src.shown.evening
+                ? `Today: morning ${today.morningDoneAt ? 'done' : 'not done'}, evening ${today.eveningDoneAt ? 'done' : 'not done'}`
+                : 'Done for today');
         document.getElementById('home-checkin').classList.toggle('due', this.next.type !== 'none');
     }
 
@@ -212,28 +215,39 @@ export class CheckinUI {
         return this.periodBar(title, fmtDate(this.date, { weekday: 'short', day: 'numeric', month: 'long' }), !isToday)
             + this.morningHtml(day)
             + (isToday ? this.plannedHtml() : '')
-            + this.eveningHtml(day)
+            + (checkins.getShown().evening ? this.eveningHtml(day) : '')
+            + this.partsHtml()
             + this.storageNote();
     }
 
+    partsHtml() {
+        const shown = checkins.getShown();
+        return `<details class="ci-parts" ${this.partsOpen ? 'open' : ''}><summary>Show or hide sections</summary>
+            <div class="ci-chips" role="group" aria-label="Sections to show">${OPTIONAL_PARTS.map(p => `
+                <button id="ci-part-${p.id}" type="button" class="ci-chip ${shown[p.id] ? 'on' : ''}" aria-pressed="${shown[p.id]}" data-act="part" data-value="${p.id}">${esc(p.label)}</button>`).join('')}</div>
+            <small class="ci-note">Hidden sections keep their earlier answers.</small></details>`;
+    }
+
     morningHtml(day) {
+        const parts = checkins.getShown();
         const entry = store.getBodyEntryByDate(this.date);
         const unit = this.weightUnit();
         const hasWeight = entry && Number(entry.weightKg) > 0;
         const shown = hasWeight ? toDisplayValue(entry.weightKg, 'weight', unit).toFixed(1) : '';
         const pain = day.pain && day.pain !== 'none';
-        return this.card('Morning', `
+        return this.card(parts.evening ? 'Morning' : 'Daily check-in', `
             ${this.numberField('weight', { label: 'Body weight', unit: unit === 'kg' ? 'kg' : 'lb', eg: unit === 'kg' ? '85.2' : '187.8' }, shown, 'data-weight="1"', hasWeight ? 'From your body records' : 'Fills in after your scale sends it, or type it')}
             ${this.dayNumber('sleepHours', day)}
             ${this.scaleField('sleepQuality', 'Sleep quality', 1, 5, day.sleepQuality, 'Poor', 'Great')}
             ${this.dayNumber('restingHr', day)}
-            ${this.scaleField('energy', 'Energy', 1, 5, day.energy, 'Drained', 'Full')}
-            ${this.scaleField('soreness', 'Muscle soreness from training', 0, 10, day.soreness, 'None', 'Extreme')}
-            <div class="ci-field"><div class="ci-label">Pain or discomfort<small class="ci-note">Joint pain, sharp pain or an injury. Not normal muscle soreness.</small></div>
+            ${this.dayNumber('steps', day)}
+            ${parts.energy ? this.scaleField('energy', 'Energy', 1, 5, day.energy, 'Drained', 'Full') : ''}
+            ${parts.soreness ? this.scaleField('soreness', 'Muscle soreness from training', 0, 10, day.soreness, 'None', 'Extreme') : ''}
+            ${parts.pain ? `<div class="ci-field"><div class="ci-label">Pain or discomfort<small class="ci-note">Joint pain, sharp pain or an injury. Not normal muscle soreness.</small></div>
                 ${this.chips('pain', PAIN_LEVELS, day.pain, { label: 'Pain or discomfort' })}</div>
-            ${pain ? this.painHtml(day) : ''}
+            ${pain ? this.painHtml(day) : ''}` : ''}
             ${this.notesField('day', 'morningNotes', day.morningNotes, 'Notes', 'Anything worth remembering')}
-            ${this.doneButton('morningDoneAt', day, 'Finish morning check-in')}`, 'ci-morning');
+            ${this.doneButton('morningDoneAt', day, parts.evening ? 'Finish morning check-in' : 'Finish check-in')}`, 'ci-morning');
     }
 
     painHtml(day) {
@@ -325,10 +339,10 @@ export class CheckinUI {
                 ${this.stat('Workouts', `${done} of ${planned}`, `${Math.min(100, Math.round((done / Math.max(1, planned)) * 100))}%${current ? ' so far' : ''}${w.unloggedSessions ? `, ${w.unloggedSessions} not logged` : ''}`)}
                 ${this.stat('Working sets', String(w.sets), `Last week ${prev.sets}`)}
                 ${this.stat('Cardio', `${w.cardio} min`, `Treadmill ${w.treadmill}, other ${w.otherCardio}`)}
-                ${this.stat('Walking distance', w.distanceKm ? `${w.distanceKm.toFixed(1)} km` : null)}
+                ${checkins.getShown().evening ? this.stat('Walking distance', w.distanceKm ? `${w.distanceKm.toFixed(1)} km` : null) : ''}
             </div>`)
             + this.card('Recovery', this.recoveryStats(w))
-            + this.card('Nutrition', this.nutritionStats(w))
+            + (checkins.getShown().evening ? this.card('Nutrition', this.nutritionStats(w)) : '')
             + this.missingHtml(w)
             + this.card('Your review', `
                 ${this.notesField('week', 'weekNotes', record.weekNotes, 'What went well, and what will you change?', 'Your own notes for this week')}
@@ -355,9 +369,10 @@ export class CheckinUI {
 
     recoveryStats(s) {
         const n = s.dayCount;
+        const shown = checkins.getShown();
         const levels = Object.fromEntries(PAIN_LEVELS.map(p => [p.id, p.label]));
         const reasons = Object.fromEntries(MISSED_REASONS.map(r => [r.id, r.label.toLowerCase()]));
-        const pain = s.pain.map(d => {
+        const pain = (shown.pain ? s.pain : []).map(d => {
             const where = [...(d.painAreas || []), d.painOther].filter(Boolean).join(', ');
             return `<li>${esc(fmtDate(d.date, { weekday: 'short', day: 'numeric', month: 'short' }))}: ${esc(levels[d.pain] || d.pain)}${where ? ` (${esc(where)})` : ''}${d.painAffects === 'yes' ? ', affecting movement' : ''}</li>`;
         }).join('');
@@ -365,10 +380,11 @@ export class CheckinUI {
         return `<div class="ci-stats">
                 ${this.avgStat('Sleep', s.sleepHours, 1, ' h', n)}
                 ${this.avgStat('Sleep quality', s.sleepQuality, 1, ' of 5', n)}
-                ${this.avgStat('Energy', s.energy, 1, ' of 5', n)}
-                ${this.avgStat('Soreness', s.soreness, 1, ' of 10', n)}
+                ${shown.energy ? this.avgStat('Energy', s.energy, 1, ' of 5', n) : ''}
+                ${shown.soreness ? this.avgStat('Soreness', s.soreness, 1, ' of 10', n) : ''}
                 ${this.avgStat('Resting heart rate', s.restingHr, 0, ' bpm', n)}
-                ${this.stat('Pain reports', s.painAnswers ? String(s.pain.length) : null, s.painAnswers ? `${s.painAnswers} of ${n} days answered` : '')}
+                ${this.avgStat('Steps a day', s.steps, 0, '', n)}
+                ${shown.pain ? this.stat('Pain reports', s.painAnswers ? String(s.pain.length) : null, s.painAnswers ? `${s.painAnswers} of ${n} days answered` : '') : ''}
             </div>${pain || missed ? `<ul class="ci-list">${pain}${missed}</ul>` : ''}`;
     }
 
@@ -387,10 +403,11 @@ export class CheckinUI {
 
     // Says plainly which daily answers the averages are missing
     missingHtml(s) {
+        const shown = checkins.getShown();
         const gaps = [
-            ['weight', s.weight], ['sleep', s.sleepHours], ['energy', s.energy], ['soreness', s.soreness],
-            ['protein', s.protein], ['water', s.water]
-        ].map(([name, a]) => ({ name, missing: s.dayCount - (a ? a.n : 0) })).filter(g => g.missing > 0);
+            ['weight', s.weight, true], ['sleep', s.sleepHours, true], ['energy', s.energy, shown.energy], ['soreness', s.soreness, shown.soreness],
+            ['protein', s.protein, shown.evening], ['water', s.water, shown.evening]
+        ].filter(g => g[2]).map(([name, a]) => ({ name, missing: s.dayCount - (a ? a.n : 0) })).filter(g => g.missing > 0);
         if (gaps.length === 0) return '';
         return this.card('Missing information', `<p class="ci-plan-list">Averages only use the days you recorded. Days without an answer: ${
             esc(gaps.map(g => `${g.name} ${g.missing}`).join(', '))}.</p>`);
@@ -420,10 +437,10 @@ export class CheckinUI {
                 ${this.stat('Workouts', String(m.loggedSessions + m.unloggedSessions), `${prevName} ${prev.loggedSessions + prev.unloggedSessions}`)}
                 ${this.stat('Working sets', String(m.sets), `${prevName} ${prev.sets}`)}
                 ${this.stat('Cardio', `${m.cardio} min`, `${prevName} ${prev.cardio} min`)}
-                ${this.stat('Walking distance', m.distanceKm ? `${m.distanceKm.toFixed(1)} km` : null, prev.distanceKm ? `${prevName} ${prev.distanceKm.toFixed(1)} km` : '')}
+                ${checkins.getShown().evening ? this.stat('Walking distance', m.distanceKm ? `${m.distanceKm.toFixed(1)} km` : null, prev.distanceKm ? `${prevName} ${prev.distanceKm.toFixed(1)} km` : '') : ''}
             </div>`)
             + this.card('Recovery', this.recoveryStats(m))
-            + this.card('Nutrition', this.nutritionStats(m))
+            + (checkins.getShown().evening ? this.card('Nutrition', this.nutritionStats(m)) : '')
             + this.missingHtml(m)
             + this.card('Your review', `
                 ${this.notesField('month', 'worked', record.worked, 'What is working?', '')}
@@ -499,6 +516,9 @@ export class CheckinUI {
             const list = checkins.getDay(this.date)[field] || [];
             const next = list.includes(raw) ? list.filter(v => v !== raw) : [...list, raw];
             this.save('day', { [field]: next.length ? next : null });
+        } else if (act === 'part') {
+            checkins.toggleShown(raw);
+            this.partsOpen = true;
         } else if (act === 'done') {
             this.save(this.tab, { [field]: new Date().toISOString() });
             this.app.showToast(this.tab === 'day' ? 'Check-in saved' : 'Review saved');

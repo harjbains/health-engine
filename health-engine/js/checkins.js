@@ -21,6 +21,14 @@ export const PAIN_LEVELS = [
 
 export const PAIN_AREAS = ['Neck', 'Shoulder', 'Elbow', 'Wrist', 'Upper back', 'Lower back', 'Chest', 'Hip', 'Knee', 'Ankle'];
 
+// Parts of the daily check-in that can be hidden. Hidden to start with; earlier answers are kept.
+export const OPTIONAL_PARTS = [
+    { id: 'evening', label: 'Evening check-in' },
+    { id: 'energy', label: 'Energy' },
+    { id: 'soreness', label: 'Muscle soreness' },
+    { id: 'pain', label: 'Pain' }
+];
+
 export const MISSED_REASONS = [
     { id: 'tired', label: 'Too tired' },
     { id: 'pain', label: 'Pain or injury' },
@@ -30,11 +38,12 @@ export const MISSED_REASONS = [
 ];
 
 export const BENCHMARK_LIFTS = [
-    { id: 'squat', label: 'Barbell squat' },
     { id: 'bench_press', label: 'Bench press' },
-    { id: 'overhead_press', label: 'Overhead press' },
-    { id: 'deadlift', label: 'Deadlift' },
-    { id: 'custom_barbell_bent_over_row', label: 'Barbell row' }
+    { id: 'custom_incline_bench_press', label: 'Incline bench' },
+    { id: 'custom_seated_shoulder_press', label: 'Shoulder press' },
+    { id: 'custom_chest_supported_row', label: 'Row' },
+    { id: 'custom_box_squat', label: 'Box squat' },
+    { id: 'custom_deadlift_from_pins', label: 'Deadlift from pins' }
 ];
 
 // ---------------------------------------------------------------------------
@@ -79,6 +88,8 @@ function readAll() {
     let data = null;
     try { data = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch (e) { data = null; }
     const out = { version: 1, proteinTarget: (data && Number(data.proteinTarget)) || null };
+    out.shown = {};
+    OPTIONAL_PARTS.forEach(p => { out.shown[p.id] = Boolean(data && data.shown && data.shown[p.id] === true); });
     SECTIONS.forEach(s => {
         out[s] = data && data[s] && typeof data[s] === 'object' && !Array.isArray(data[s]) ? data[s] : {};
     });
@@ -108,6 +119,12 @@ export const checkins = {
     getMonth: (month) => readAll().months[month] || {},
     getMonths: () => readAll().months,
     saveMonth: (month, patch) => patchRecord('months', month, patch),
+    getShown: () => readAll().shown,
+    toggleShown(id) {
+        const all = readAll();
+        all.shown[id] = !all.shown[id];
+        writeAll(all);
+    },
     getProteinTarget: () => readAll().proteinTarget,
     setProteinTarget(grams) {
         const all = readAll();
@@ -255,6 +272,7 @@ export function summarise(source, from, to, today = toDateKey()) {
         sleepHours: avgOf('sleepHours'),
         sleepQuality: avgOf('sleepQuality'),
         restingHr: avgOf('restingHr'),
+        steps: avgOf('steps'),
         soreness: avgOf('soreness'),
         energy: avgOf('energy'),
         protein: avgOf('protein'),
@@ -303,8 +321,10 @@ export function nextCheckin(source, now = new Date()) {
     const today = toDateKey(now);
     const hour = now.getHours();
     const day = source.days[today] || {};
-    if (!day.morningDoneAt && hour < 15) return { type: 'morning', date: today };
-    if (!day.eveningDoneAt && hour >= 17) return { type: 'evening', date: today };
+    const evening = Boolean(source.shown && source.shown.evening);
+    // With the evening part hidden there is one check-in, offered all day
+    if (!day.morningDoneAt && (hour < 15 || !evening)) return { type: 'morning', date: today };
+    if (evening && !day.eveningDoneAt && hour >= 17) return { type: 'evening', date: today };
 
     const weekday = now.getDay();
     if (weekday === 0 || weekday === 1) {

@@ -6,6 +6,7 @@ import { store, DEFAULT_EXERCISES, getIncrement, getEquipment, getEquipmentLabel
 import { BAR_WEIGHT, PLATES, computeLoading, describeSide, renderBarbell } from './plates.js';
 import { LibraryUI } from './library-ui.js';
 import { CheckinUI } from './checkin-ui.js';
+import { Dashboard } from './dashboard.js';
 import { createMediaElement, effectiveMediaUrl } from './media.js';
 import { playTimerCompleteBeep, playRestWarning, unlockAudio, playClickFeedback } from './audio.js';
 import {
@@ -29,7 +30,7 @@ import {
 } from './body-analytics.js';
 
 // App version shown in the header and Settings. Update with: node bump.cjs <version>
-export const APP_VERSION = '6.7';
+export const APP_VERSION = '6.8';
 const REST_WARNING_SECONDS = 10;
 
 const CORE_PROGRESS_EXERCISES = ['squat', 'bench_press', 'overhead_press', 'deadlift'];
@@ -84,6 +85,7 @@ class App {
 
         this.library = new LibraryUI(this);
         this.checkin = new CheckinUI(this);
+        this.dashboard = new Dashboard(this);
 
         this.init();
     }
@@ -95,6 +97,7 @@ class App {
         this.registerServiceWorker();
         this.renderView('home');
         this.importWeightFromUrl();
+        this.importHealthFromHash();
 
         // Listen for Supabase sync updates
         store.onSyncChange((info) => {
@@ -521,7 +524,6 @@ class App {
 
     renderHomeView() {
         const nextWorkout = store.getNextWorkoutType();
-        const lastSession = store.getLastSession();
         const routines = store.getRoutines();
         const active = store.getActiveWorkout();
         const inProgress = active && !active.isFinished ? active.workoutType : null;
@@ -608,18 +610,7 @@ class App {
         this.renderHomeWeight();
         this.checkin.renderHomeRow();
 
-        // Stats line
-        document.getElementById('home-weekly-volume').textContent = `${store.getVolumeThisWeek().toLocaleString()} kg`;
-        document.getElementById('home-total-volume').textContent = `${store.getTotalVolumeAllTime().toLocaleString()} kg`;
-        if (lastSession) {
-            document.getElementById('home-last-workout').textContent = store.getRoutineName(lastSession.workoutType);
-            document.getElementById('home-last-date').textContent = new Date(lastSession.date).toLocaleDateString(undefined, {
-                weekday: 'short', month: 'short', day: 'numeric'
-            });
-        } else {
-            document.getElementById('home-last-workout').textContent = 'None yet';
-            document.getElementById('home-last-date').textContent = '';
-        }
+        this.dashboard.render();
     }
 
     // Body weight trend on Home (weigh-ins come from the scale via Apple Health + Shortcut, or the Body tab)
@@ -677,6 +668,16 @@ class App {
         store.saveBodyEntry(dateKey, values);
         this.renderView('home');
         this.showToast(`Saved: ${saved.join(', ')}`);
+    }
+
+    // The Shortcut can also open the app with #sleep=6.4&rhr=58&steps=2577 (see health-import.js)
+    importHealthFromHash() {
+        const hash = window.location.hash.slice(1);
+        if (!/(^|&)(sleep|rhr|steps|steps_yesterday|weight|fat)=/.test(hash)) return;
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        let text = hash;
+        try { text = decodeURIComponent(hash); } catch (e) { /* use it as it is */ }
+        this.dashboard.importText(text);
     }
 
     renderHomeWeight() {
