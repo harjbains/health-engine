@@ -87,7 +87,26 @@ assert(h.current.value === 91 && h.previous.value === 93 && h.first.value === 95
 const when = (key, hour) => new Date(at(key, hour));
 const blank = { days: {}, weeks: {}, months: {}, sessions: [], bodyEntries: [] };
 assert(c.nextCheckin(blank, when('2026-12-23', 8)).type === 'morning', 'Morning check-in is offered in the morning');
-assert(c.nextCheckin(blank, when('2026-12-23', 20)).type === 'evening', 'Evening check-in is offered in the evening');
+assert(c.nextCheckin({ ...blank, shown: { evening: true } }, when('2026-12-23', 20)).type === 'evening', 'Evening check-in is offered in the evening when shown');
+assert(c.nextCheckin(blank, when('2026-12-23', 20)).type === 'morning', 'With evening hidden, the one check-in is offered all day');
+assert(Object.values(checkins.getShown()).every(v => v === false), 'Evening, energy, soreness and pain start hidden');
+checkins.toggleShown('energy');
+assert(checkins.getShown().energy && !checkins.getShown().pain, 'A hidden part can be brought back');
+checkins.toggleShown('energy');
+
+// Apple Health figures
+const { parseHealthText } = await import('./js/health-import.js');
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+assert(same(parseHealthText('sleep=6.4 hr&rhr=58 count/min&steps=2,577 count&steps_yesterday=3 120'), { sleepHours: 6.4, restingHr: 58, steps: 2577, stepsYesterday: 3120 }), 'Sleep, heart rate and steps are read');
+assert(['6:24', '6h 24m', '384 min', '23040', '23,040 sec'].every(t => parseHealthText('sleep=' + t).sleepHours === 6.4), 'Sleep is read in hours, minutes or seconds');
+assert(Math.round(parseHealthText('weight=296 lb').weightKg) === 134, 'Pounds become kilos');
+assert(same(parseHealthText('sleep=&steps=abc&rhr=900'), {}) && same(parseHealthText('hello there'), {}), 'Missing, odd or unrelated text saves nothing');
+const { latestOf, weekSoFar } = await import('./js/dashboard.js');
+const dd = { '2026-12-22': { steps: 3000 }, '2026-12-23': { steps: 5000, cardioMin: 10 }, '2026-12-10': { sleepHours: 7 } };
+assert(latestOf(dd, 'steps', '2026-12-24').value === 5000 && latestOf(dd, 'steps', '2026-12-24').week.avg === 4000, 'Dashboard shows the latest figure and the average');
+assert(latestOf(dd, 'sleepHours', '2026-12-24') === null, 'Old figures are not shown as current');
+const wk = weekSoFar(dd, sessions, '2026-12-23');
+assert(wk.length === 7 && wk.filter(d => d.workout).length === 2 && wk[0].walk === 20 && wk[2].walk === 10, 'The week shows workouts and walks');
 const done = { ...src, days: { ...src.days, '2026-12-27': { morningDoneAt: 'x', eveningDoneAt: 'x' } } };
 assert(c.nextCheckin(done, when('2026-12-27', 20)).date === '2026-12-21', 'Sunday offers the weekly review');
 assert(c.nextCheckin({ ...done, weeks: { '2026-12-21': { reviewedAt: 'x' } } }, when('2026-12-27', 20)).type === 'none', 'A finished review is not offered again');
@@ -124,8 +143,25 @@ const merged = checkins.mergeRows([
 const pushed = merged.toPush.map(r => r.id);
 assert(merged.changed && checkins.getDay('2026-12-21').sleepHours === 5, 'A newer cloud answer arrives here');
 assert(checkins.getDay('2026-12-22').sleepHours === 8 && checkins.getProteinTarget() === 150, 'An older cloud answer changes nothing');
-assert(!pushed.includes('days:2026-12-21') && pushed.includes('days:2026-12-22') && pushed.includes('months:2026-12') && pushed.includes('target'), 'Only newer or missing records are uploaded');
+assert(checkins.getDay('2026-12-21').soreness === 0, 'Answers the cloud copy lacks are kept');
+assert(['days:2026-12-21', 'days:2026-12-22', 'months:2026-12', 'target'].every(id => pushed.includes(id)), 'Records the cloud lacks or has a different copy of are uploaded');
 assert(checkins.mergeRows(checkins.toRows()).toPush.length === 0, 'Nothing is uploaded when both sides match');
+const reordered = checkins.toRows().map(r => ({ ...r, data: Object.fromEntries(Object.entries(r.data).reverse()) }));
+assert(checkins.mergeRows(reordered).toPush.length === 0, 'Key order from the database makes no difference');
+
+// Safari (Shortcut) and the home screen app save different things on the same day
+checkins.saveDay('2026-12-30', { cardioMin: 10, energy: 3 });
+const phone = checkins.toRows();
+const mine = localStorage.getItem('ss_checkins_v1');
+localStorage.removeItem('ss_checkins_v1');
+checkins.saveDay('2026-12-30', { steps: 4100 });
+checkins.mergeRows(phone);
+assert(checkins.getDay('2026-12-30').steps === 4100 && checkins.getDay('2026-12-30').cardioMin === 10, 'Two devices\' answers for one day are combined');
+await new Promise(r => setTimeout(r, 5));
+checkins.saveDay('2026-12-30', { energy: null });
+checkins.mergeRows(phone);
+assert(!('energy' in checkins.getDay('2026-12-30')), 'An answer cleared here does not come back from an older copy');
+localStorage.setItem('ss_checkins_v1', mine);
 localStorage.setItem('sb-test-auth-token', 'kept');
 store.resetAllData(false);
 assert(localStorage.getItem('sb-test-auth-token') === 'kept', 'Resetting all data keeps the login');

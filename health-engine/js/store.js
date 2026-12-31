@@ -4,7 +4,10 @@
  */
 
 import { db } from './db.js';
-import { PUREHIM_EXERCISES, PUREHIM_BUILTIN_NOTES, PUREHIM_ROUTINES, PUREHIM_PLAN_KEY } from './plans.js';
+import {
+    PUREHIM_EXERCISES, PUREHIM_BUILTIN_NOTES, PUREHIM_ROUTINES, PUREHIM_PLAN_KEY,
+    FOUR_DAY_EXERCISES, FOUR_DAY_ROUTINES, FOUR_DAY_START, FOUR_DAY_EASE_IN
+} from './plans.js';
 import { checkins } from './checkins.js';
 
 const STORAGE_KEYS = {
@@ -22,7 +25,7 @@ const STORAGE_KEYS = {
 
 // Exercise fields that live only in the app config (not in ss_exercises columns).
 // Images are not here on purpose: see EXERCISE IMAGES in the Store.
-export const EXERCISE_META_FIELDS = ['custom', 'archived', 'notes', 'minWeight', 'startFrom', 'equipment'];
+export const EXERCISE_META_FIELDS = ['custom', 'archived', 'notes', 'minWeight', 'startFrom', 'equipment', 'restart'];
 
 export const EQUIPMENT_TYPES = [
     { id: 'barbell', label: 'Barbell' },
@@ -291,10 +294,24 @@ class Store {
                 cloudExKeys.forEach(id => {
                     mergedEx[id] = { ...mergedEx[id], ...cloudExercises[id] };
                 });
+                // A lift restarted at a new weight keeps it until its first session
+                Object.values(mergedEx).forEach(ex => {
+                    if (ex.restart && !this.getLastExercisePerformance(ex.id)) {
+                        ex.currentWeight = Number(ex.restart.weight);
+                        ex.consecutiveFailures = 0;
+                    }
+                });
                 if (JSON.stringify(mergedEx) !== JSON.stringify(this.exercises)) {
                     this.exercises = mergedEx;
                     this.saveExercises();
                     dataChanged = true;
+                }
+            }
+
+            // Plan exercises this device added that the cloud doesn't have yet
+            if (cloudExKeys.length > 0) {
+                for (const id of Object.keys(FOUR_DAY_EXERCISES)) {
+                    if (!cloudExercises[id] && this.exercises[id]) await db.upsertExercise(this.exercises[id]);
                 }
             }
 
@@ -490,6 +507,7 @@ class Store {
         }
         this.configUpdatedAt = localStorage.getItem(STORAGE_KEYS.CONFIG_UPDATED_AT) || null;
         this.addPlanOnce();
+        this.addFourDayPlan();
 
         // Load body measurements history
         const storedBody = localStorage.getItem(STORAGE_KEYS.BODY_ENTRIES);
@@ -661,6 +679,61 @@ class Store {
         return changed;
     }
 
+    // Adds the 4-day plan and archives the PureHim days (their history is kept). Only when the
+    // plan isn't there yet, so later edits, deletes and un-archiving are left alone. It doesn't
+    // mark the config as changed: _syncConfig compares with the cloud first, so a device opened
+    // later can't write the default plan over edits made on another one.
+    addFourDayPlan() {
+        const missing = FOUR_DAY_ROUTINES.filter(r => !this.routines.some(x => x.id === r.id));
+        if (!missing.length) return false;
+        const purehimNotes = { ...PUREHIM_BUILTIN_NOTES };
+        Object.entries(PUREHIM_EXERCISES).forEach(([id, f]) => { purehimNotes[id] = f.notes; });
+
+        Object.entries(FOUR_DAY_EXERCISES).forEach(([id, f]) => {
+            const restart = { at: FOUR_DAY_START, weight: f.weight, hold: f.hold || 0 };
+            const ex = this.exercises[id];
+            if (ex) {
+                ex.archived = false;
+                ex.restart = restart;
+                ex.startFrom = f.auto ? 'progression' : 'last';
+                // the user's own notes stay
+                if (!ex.notes || ex.notes === purehimNotes[id]) ex.notes = f.notes;
+                if (!this.getLastExercisePerformance(id)) {
+                    ex.currentWeight = f.weight;
+                    ex.consecutiveFailures = 0;
+                }
+                return;
+            }
+            this.exercises[id] = {
+                id, name: f.name, startingWeight: f.weight, currentWeight: f.weight,
+                increment: f.increment, defaultSets: 3, defaultReps: 10, consecutiveFailures: 0,
+                custom: true, archived: false, notes: f.notes, mediaUrl: '', mediaType: '',
+                startFrom: f.auto ? 'progression' : 'last', equipment: f.equipment,
+                minWeight: f.equipment === 'barbell' ? 20 : 0, restart
+            };
+        });
+
+        const added = missing.map(r => ({
+            id: r.id, name: r.name, archived: false, easeIn: FOUR_DAY_EASE_IN,
+            exercises: r.exercises.map(([exerciseId, sets, reps]) => ({ exerciseId, sets, reps }))
+        }));
+        this.routines.forEach(r => { if (r.id.startsWith('r_purehim_')) r.archived = true; });
+        this.routines = [...added, ...this.routines];
+        this.saveExercises();
+        this.saveRoutines(false);
+        return true;
+    }
+
+    // Sets to do for a routine's exercise: at most 2 while the routine is being eased into
+    getRoutineSets(routine, item) {
+        return this.isEasingIn(routine) ? Math.min(2, Number(item.sets) || 2) : item.sets;
+    }
+
+    isEasingIn(routine) {
+        return Boolean(routine && routine.easeIn) &&
+            this.sessions.filter(s => s.workoutType === routine.id).length < routine.easeIn;
+    }
+
     saveRoutines(touch = true) {
         localStorage.setItem(STORAGE_KEYS.ROUTINES, JSON.stringify(this.routines));
         if (touch) this._touchConfig();
@@ -747,11 +820,13 @@ class Store {
             if (cloudMissesImages) this._touchConfig();
             // an older copy from another device may predate the plan: add it back
             this.addPureHimPlan();
+            if (this.addFourDayPlan()) this._touchConfig();
             return { status: 'ok', changed: before !== JSON.stringify(this.getConfigSnapshot()) };
         }
         if (localTime > cloudTime) {
             await db.upsertConfig(this.getConfigSnapshot(), this.configUpdatedAt);
-        } else if (cloudMissesImages) {
+        } else if (cloudMissesImages || !FOUR_DAY_ROUTINES.every(r =>
+            ((res.config.data && res.config.data.routines) || []).some(x => x.id === r.id))) {
             this._touchConfig();
         }
         return { status: 'ok', changed: before !== JSON.stringify(this.getConfigSnapshot()) };
@@ -834,6 +909,7 @@ class Store {
         if (fields.increment !== undefined) next.increment = getIncrement(fields);
         if (fields.currentWeight !== undefined && Number.isFinite(Number(fields.currentWeight))) {
             next.currentWeight = Math.max(0, Number(fields.currentWeight));
+            if (next.restart) next.restart = { ...next.restart, weight: next.currentWeight };
         }
         if (fields.minWeight !== undefined && Number.isFinite(Number(fields.minWeight))) next.minWeight = Math.max(0, Number(fields.minWeight));
         if (fields.equipment !== undefined && EQUIPMENT_TYPES.some(t => t.id === fields.equipment)) next.equipment = fields.equipment;
@@ -1016,7 +1092,11 @@ class Store {
     // Get previous performance of an exercise
     getLastExercisePerformance(exerciseId) {
         const sorted = this.getSessions();
+        // After a restart at a new weight, older sessions are history only
+        const restart = this.exercises[exerciseId] && this.exercises[exerciseId].restart;
+        const since = restart ? new Date(restart.at).getTime() : 0;
         for (const session of sorted) {
+            if (new Date(session.date).getTime() < since) break;
             const exData = session.exercises.find(e => e.exerciseId === exerciseId);
             if (exData && exData.sets && exData.sets.length > 0) {
                 return {
@@ -1101,7 +1181,7 @@ class Store {
         if (!lastPerf) {
             return {
                 exerciseId,
-                suggestedWeight: Number(ex.currentWeight),
+                suggestedWeight: Number(ex.restart ? ex.restart.weight : ex.currentWeight),
                 lastWeight: null,
                 delta: 0,
                 status: 'first',
@@ -1129,6 +1209,23 @@ class Store {
                     status: 'layoff',
                     badgeText: `SS RETURN (-10%)`,
                     reason: `${daysSinceLast} days since last session — Starting Strength 10% light return`,
+                    rippetoeTip
+                };
+            }
+
+            // First sessions after a restart stay at the starting weight
+            const hold = (ex.restart && ex.restart.hold) || 0;
+            const done = hold ? this.sessions.filter(s => new Date(s.date) >= new Date(ex.restart.at) &&
+                s.exercises.some(e => e.exerciseId === exerciseId)).length : 0;
+            if (done < hold) {
+                return {
+                    exerciseId,
+                    suggestedWeight: lastWeight,
+                    lastWeight,
+                    delta: 0,
+                    status: 'repeat',
+                    badgeText: 'SAME WEIGHT',
+                    reason: `Settling in: session ${done + 1} of ${hold} at ${lastWeight} kg, then +${inc} kg`,
                     rippetoeTip
                 };
             }
@@ -1168,7 +1265,7 @@ class Store {
         const items = routine.exercises.filter(item => this.exercises[item.exerciseId] || DEFAULT_EXERCISES[item.exerciseId]);
         if (items.length === 0) throw new Error(`${routine.name} has no exercises yet`);
 
-        const exercisesData = items.map(item => this.buildWorkoutExercise(item.exerciseId, item.sets, item.reps));
+        const exercisesData = items.map(item => this.buildWorkoutExercise(item.exerciseId, this.getRoutineSets(routine, item), item.reps));
 
         this.activeWorkout = {
             id: 'session_' + Date.now(),

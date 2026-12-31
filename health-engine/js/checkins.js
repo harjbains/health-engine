@@ -21,6 +21,14 @@ export const PAIN_LEVELS = [
 
 export const PAIN_AREAS = ['Neck', 'Shoulder', 'Elbow', 'Wrist', 'Upper back', 'Lower back', 'Chest', 'Hip', 'Knee', 'Ankle'];
 
+// Parts of the daily check-in that can be hidden. Hidden to start with; earlier answers are kept.
+export const OPTIONAL_PARTS = [
+    { id: 'evening', label: 'Evening check-in' },
+    { id: 'energy', label: 'Energy' },
+    { id: 'soreness', label: 'Muscle soreness' },
+    { id: 'pain', label: 'Pain' }
+];
+
 export const MISSED_REASONS = [
     { id: 'tired', label: 'Too tired' },
     { id: 'pain', label: 'Pain or injury' },
@@ -30,11 +38,12 @@ export const MISSED_REASONS = [
 ];
 
 export const BENCHMARK_LIFTS = [
-    { id: 'squat', label: 'Barbell squat' },
     { id: 'bench_press', label: 'Bench press' },
-    { id: 'overhead_press', label: 'Overhead press' },
-    { id: 'deadlift', label: 'Deadlift' },
-    { id: 'custom_barbell_bent_over_row', label: 'Barbell row' }
+    { id: 'custom_incline_bench_press', label: 'Incline bench' },
+    { id: 'custom_seated_shoulder_press', label: 'Shoulder press' },
+    { id: 'custom_chest_supported_row', label: 'Row' },
+    { id: 'custom_box_squat', label: 'Box squat' },
+    { id: 'custom_deadlift_from_pins', label: 'Deadlift from pins' }
 ];
 
 // ---------------------------------------------------------------------------
@@ -83,6 +92,8 @@ function readAll() {
         proteinTarget: (data && Number(data.proteinTarget)) || null,
         proteinTargetAt: (data && data.proteinTargetAt) || ''
     };
+    out.shown = {};
+    OPTIONAL_PARTS.forEach(p => { out.shown[p.id] = Boolean(data && data.shown && data.shown[p.id] === true); });
     SECTIONS.forEach(s => {
         out[s] = data && data[s] && typeof data[s] === 'object' && !Array.isArray(data[s]) ? data[s] : {};
     });
@@ -99,9 +110,43 @@ function changed() {
     if (changeListener) changeListener();
 }
 
+// When an answer was given: its own time, or the record's for ones saved before v6.9
+const META = ['updatedAt', '_at'];
+function answerTime(rec, field) {
+    return String((rec._at && rec._at[field]) || (field in rec ? rec.updatedAt : '') || '');
+}
+
+// Two copies of one record, answer by answer, so steps saved in Safari and a walk added in the
+// home screen app on the same day both survive. The newer answer (or removal) wins.
+function mergeRecords(a, b) {
+    const out = { _at: {} };
+    const fields = new Set([a, b].flatMap(r => [...Object.keys(r), ...Object.keys(r._at || {})]).filter(f => !META.includes(f)));
+    fields.forEach(f => {
+        const [ta, tb] = [answerTime(a, f), answerTime(b, f)];
+        const from = ta !== tb ? (ta > tb ? a : b)
+            : (JSON.stringify(a[f] ?? '') >= JSON.stringify(b[f] ?? '') ? a : b); // same pick on every device
+        if (f in from) out[f] = from[f];
+        out._at[f] = ta > tb ? ta : tb;
+    });
+    out.updatedAt = [a.updatedAt, b.updatedAt].map(t => String(t || '')).sort()[1];
+    return out;
+}
+
+// The database may return the same record with its keys in another order
+function sameContent(a, b) {
+    const sorted = (v) => (v && typeof v === 'object' && !Array.isArray(v)
+        ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v);
+    return JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+}
+
 function patchRecord(section, key, patch) {
     const all = readAll();
-    const next = { ...(all[section][key] || {}), ...patch, updatedAt: new Date().toISOString() };
+    const now = new Date().toISOString();
+    const prev = all[section][key] || {};
+    const at = {};
+    Object.keys({ ...prev, ...(prev._at || {}) }).filter(f => !META.includes(f)).forEach(f => { at[f] = answerTime(prev, f); });
+    Object.keys(patch).forEach(f => { at[f] = now; });
+    const next = { ...prev, ...patch, updatedAt: now, _at: at };
     // An emptied answer is "not recorded", never zero
     Object.keys(next).forEach(k => { if (next[k] === null || next[k] === undefined || next[k] === '') delete next[k]; });
     all[section][key] = next;
@@ -119,6 +164,12 @@ export const checkins = {
     getMonth: (month) => readAll().months[month] || {},
     getMonths: () => readAll().months,
     saveMonth: (month, patch) => patchRecord('months', month, patch),
+    getShown: () => readAll().shown,
+    toggleShown(id) {
+        const all = readAll();
+        all.shown[id] = !all.shown[id];
+        writeAll(all);
+    },
     getProteinTarget: () => readAll().proteinTarget,
     setProteinTarget(grams) {
         const all = readAll();
@@ -146,15 +197,15 @@ export const checkins = {
         return rows;
     },
 
-    // Takes in cloud rows (the newer copy of each wins). Returns whether anything here changed,
-    // and the rows the cloud is missing or has an older copy of.
+    // Takes in cloud rows (the newer copy of each answer wins). Returns whether anything here changed,
+    // and the rows the cloud is missing or has a different copy of.
     mergeRows(rows) {
         const before = JSON.stringify(readAll());
         const incoming = { days: {}, weeks: {}, months: {} };
-        const cloudTimes = {};
+        const cloud = {};
         rows.forEach(({ id, data }) => {
             if (!data || typeof data !== 'object') return;
-            cloudTimes[id] = String(data.updatedAt || '');
+            cloud[id] = data;
             const [section, key] = String(id).split(':');
             if (id === 'target') {
                 incoming.proteinTarget = data.proteinTarget;
@@ -166,13 +217,13 @@ export const checkins = {
         this.importData(incoming);
         return {
             changed: before !== JSON.stringify(readAll()),
-            toPush: this.toRows().filter(r => !(r.id in cloudTimes) || String(r.updated_at || '') > cloudTimes[r.id])
+            toPush: this.toRows().filter(r => !(r.id in cloud) || !sameContent(r.data, cloud[r.id]))
         };
     },
 
     exportData: readAll,
 
-    // Restoring a backup: for each day, week and month the newer copy is kept
+    // Restoring a backup: the newer copy of each answer is kept
     importData(incoming) {
         if (!incoming || typeof incoming !== 'object') return;
         const all = readAll();
@@ -182,7 +233,8 @@ export const checkins = {
             Object.entries(other).forEach(([key, rec]) => {
                 if (!/^\d{4}-\d{2}(-\d{2})?$/.test(key) || !rec || typeof rec !== 'object') return;
                 const mine = all[s][key];
-                if (!mine || String(rec.updatedAt || '') > String(mine.updatedAt || '')) all[s][key] = rec;
+                const merged = mine ? mergeRecords(mine, rec) : rec;
+                if (!mine || !sameContent(merged, mine)) all[s][key] = merged;
             });
         });
         const targetAt = String(incoming.proteinTargetAt || '');
@@ -314,6 +366,7 @@ export function summarise(source, from, to, today = toDateKey()) {
         sleepHours: avgOf('sleepHours'),
         sleepQuality: avgOf('sleepQuality'),
         restingHr: avgOf('restingHr'),
+        steps: avgOf('steps'),
         soreness: avgOf('soreness'),
         energy: avgOf('energy'),
         protein: avgOf('protein'),
@@ -362,8 +415,10 @@ export function nextCheckin(source, now = new Date()) {
     const today = toDateKey(now);
     const hour = now.getHours();
     const day = source.days[today] || {};
-    if (!day.morningDoneAt && hour < 15) return { type: 'morning', date: today };
-    if (!day.eveningDoneAt && hour >= 17) return { type: 'evening', date: today };
+    const evening = Boolean(source.shown && source.shown.evening);
+    // With the evening part hidden there is one check-in, offered all day
+    if (!day.morningDoneAt && (hour < 15 || !evening)) return { type: 'morning', date: today };
+    if (evening && !day.eveningDoneAt && hour >= 17) return { type: 'evening', date: today };
 
     const weekday = now.getDay();
     if (weekday === 0 || weekday === 1) {
