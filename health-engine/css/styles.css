@@ -5017,7 +5017,6 @@ body.in-workout #app {
 .ci-card { padding: 16px 14px; }
 .ci-title { font-size: calc(18px * var(--ts, 1)); font-weight: 800; margin-bottom: 10px; }
 .ci-field { margin: 16px 0; }
-.ci-sub { margin-top: 14px; }
 .ci-label { display: block; font-size: calc(15px * var(--ts, 1)); font-weight: 700; margin-bottom: 8px; }
 .ci-label small, .ci-note { font-size: calc(13px * var(--ts, 1)); font-weight: 400; color: var(--text-muted); }
 .ci-label .ci-note { display: block; }
@@ -5069,7 +5068,6 @@ html.text-scaled-big .ci-number { flex-direction: column; align-items: flex-star
     -webkit-user-select: text;
 }
 .ci-card textarea { display: block; width: 100%; padding: 10px; resize: vertical; }
-.ci-text { width: 100%; min-height: 44px; padding: 8px 10px; }
 .ci-card input::placeholder, .ci-card textarea::placeholder { color: var(--text-dim); opacity: 0.7; }
 
 .ci-alert {
@@ -5084,10 +5082,7 @@ html.text-scaled-big .ci-number { flex-direction: column; align-items: flex-star
 }
 .ci-alert.severe { border-left-color: var(--accent-red); background: var(--accent-red-bg); }
 
-.ci-plan-name { font-size: calc(16px * var(--ts, 1)); font-weight: 700; }
 .ci-plan-list { font-size: calc(14px * var(--ts, 1)); color: var(--text-muted); margin: 4px 0; }
-.ci-logged { display: flex; flex-direction: column; gap: 2px; font-size: calc(15px * var(--ts, 1)); }
-.ci-logged span { font-size: calc(14px * var(--ts, 1)); color: var(--text-muted); }
 .ci-finish { width: 100%; margin-top: 6px; }
 .ci-done { font-size: calc(14px * var(--ts, 1)); font-weight: 600; color: var(--accent-green); }
 .ci-foot { font-size: calc(13px * var(--ts, 1)); color: var(--text-muted); padding: 0 4px 16px; }
@@ -5106,10 +5101,18 @@ html.text-scaled-big .ci-number { flex-direction: column; align-items: flex-star
 .ci-table th, .ci-table td { padding: 9px 6px 9px 0; text-align: left; border-bottom: 1px solid var(--border-color); }
 .ci-table thead th { color: var(--text-muted); font-weight: 600; }
 .ci-table td { white-space: nowrap; }
-#ci-evening { scroll-margin-top: calc(12px + var(--safe-top)); }
+
+/* v6.7: simpler daily check-in */
+.ci-card > .ci-field:first-child { margin-top: 0; }
+.ci-auto { display: flex; flex-direction: column; gap: 10px; }
+.ci-auto > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: calc(15px * var(--ts, 1)); }
+.ci-auto span, .ci-auto small { color: var(--text-muted); }
+.ci-auto small { flex-basis: 100%; text-align: right; font-size: calc(13px * var(--ts, 1)); }
+.ci-list-first { margin-top: 0; }
 
 /* v6.7: private login (Settings) */
 .sync-pill.signin_needed { cursor: pointer; }
 .login-status { font-size: calc(14px * var(--ts, 1)); color: var(--text-muted); margin-bottom: 10px; overflow-wrap: anywhere; }
 #login-form .form-input { margin-bottom: 12px; user-select: text; -webkit-user-select: text; }
 .login-error:not(:empty) { font-size: calc(14px * var(--ts, 1)); font-weight: 600; color: var(--accent-red); margin-bottom: 10px; }
+.ci-alert + .ci-done { margin-top: 12px; }

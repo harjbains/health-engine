@@ -59,10 +59,8 @@ assert(w.dayCount === 4, 'Days still to come are not counted as missing');
 assert(w.weight.avg === 84.5 && w.weight.n === 2, 'Weekly weight averages this week\'s weigh-ins only');
 assert(w.sleepHours.avg === 7.5 && w.sleepHours.n === 2, 'Sleep average uses the recorded days');
 assert(w.water === null, 'Nothing recorded gives no figure, not zero');
-assert(w.proteinDays === 1, 'Days on the protein target are counted');
 assert(w.sets === 3, 'Working sets leave out warm-ups, unfinished sets and the treadmill');
 assert(w.treadmill === 20 && w.cardio === 50, 'Cardio adds treadmill minutes from the log to other cardio');
-assert(w.missed.length === 1 && w.missed[0].date === '2026-12-23', 'A missed answer is ignored once a workout is logged that day');
 assert(w.pain.length === 1 && w.painAnswers === 2, 'Pain reports and answers are kept apart');
 
 // Workout log lookup
@@ -86,9 +84,11 @@ assert(h.current.value === 91 && h.previous.value === 93 && h.first.value === 95
 // What Home offers
 const when = (key, hour) => new Date(at(key, hour));
 const blank = { days: {}, weeks: {}, months: {}, sessions: [], bodyEntries: [] };
-assert(c.nextCheckin(blank, when('2026-12-23', 8)).type === 'morning', 'Morning check-in is offered in the morning');
-assert(c.nextCheckin(blank, when('2026-12-23', 20)).type === 'evening', 'Evening check-in is offered in the evening');
-const done = { ...src, days: { ...src.days, '2026-12-27': { morningDoneAt: 'x', eveningDoneAt: 'x' } } };
+const answered = { sleepQuality: 4, energy: 3, pain: 'none' };
+assert(c.nextCheckin(blank, when('2026-12-23', 8)).type === 'day', 'The daily check-in is offered until it is done');
+assert(c.nextCheckin({ ...blank, days: { '2026-12-23': { sleepQuality: 4, energy: 3 } } }, when('2026-12-23', 20)).type === 'day', 'Two answers are not a finished check-in');
+assert(c.nextCheckin({ ...blank, days: { '2026-12-23': answered } }, when('2026-12-23', 20)).type === 'none', 'Three answers finish it');
+const done = { ...src, days: { ...src.days, '2026-12-27': { morningDoneAt: 'x' } } };
 assert(c.nextCheckin(done, when('2026-12-27', 20)).date === '2026-12-21', 'Sunday offers the weekly review');
 assert(c.nextCheckin({ ...done, weeks: { '2026-12-21': { reviewedAt: 'x' } } }, when('2026-12-27', 20)).type === 'none', 'A finished review is not offered again');
 const newYear = { ...src, days: { ...src.days, '2027-01-01': { morningDoneAt: 'x' } } };
