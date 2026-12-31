@@ -29,7 +29,7 @@ import {
 } from './body-analytics.js';
 
 // App version shown in the header and Settings. Update with: node bump.cjs <version>
-export const APP_VERSION = '6.6';
+export const APP_VERSION = '6.7';
 const REST_WARNING_SECONDS = 10;
 
 const CORE_PROGRESS_EXERCISES = ['squat', 'bench_press', 'overhead_press', 'deadlift'];
@@ -564,11 +564,11 @@ class App {
         nextBadge.style.display = (routine.id === nextWorkout || inProgress === routine.id) ? '' : 'none';
 
         const rest = store.getSettings().restTimerSeconds || 180;
-        const totalSets = routine.exercises.reduce((n, item) => n + (Number(item.sets) || 0), 0);
+        const totalSets = routine.exercises.reduce((n, item) => n + (Number(store.getRoutineSets(routine, item)) || 0), 0);
         const estMin = Math.max(5, Math.round((totalSets * (rest + 45)) / 60 / 5) * 5);
         const n = routine.exercises.length;
         document.getElementById('home-routine-meta').textContent =
-            n === 0 ? 'No exercises yet' : `Est. ${estMin}m, ${n} exercise${n === 1 ? '' : 's'}`;
+            n === 0 ? 'No exercises yet' : `Est. ${estMin}m, ${n} exercise${n === 1 ? '' : 's'}${store.isEasingIn(routine) ? ' · 2 sets each to start' : ''}`;
 
         const list = document.getElementById('home-routine-exercises');
         list.innerHTML = '';
@@ -592,7 +592,7 @@ class App {
                 const work = last ? last.sets.filter(st => !st.isWarmup) : [];
                 if (work.length) w = work[work.length - 1].weight;
             }
-            sub.textContent = `${getEquipmentLabel(ex)} · ${item.sets} × ${item.reps} reps` + (Number(w) > 0 ? ` · ${w} kg` : '');
+            sub.textContent = `${getEquipmentLabel(ex)} · ${store.getRoutineSets(routine, item)} × ${item.reps} reps` + (Number(w) > 0 ? ` · ${w} kg` : '');
             text.append(name, sub);
             row.appendChild(text);
             list.appendChild(row);

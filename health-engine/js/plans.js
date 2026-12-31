@@ -74,3 +74,55 @@ export const PUREHIM_ROUTINES = [
 ];
 
 export const PUREHIM_PLAN_KEY = 'purehim_v1';
+
+// =============================================================================
+// 4-day plan (Jan 2027). Replaces the PureHim days, which are archived.
+//  weight  starting weight in kg (bar included; per hand for dumbbells)
+//  hold    sessions done at the starting weight before it starts to go up (about two weeks)
+//  auto    true: goes up by the increment after every rep of every set. false: starts from
+//          last time, and you raise it when it feels comfortable
+// =============================================================================
+
+const up = (inc) => `Finish each set with about 3 reps left. Goes up ${inc} kg once every rep of every set is done.`;
+const easy = (inc) => `Finish each set with about 3 reps left. Add ${inc} kg yourself when all sets feel comfortable.`;
+
+export const FOUR_DAY_EXERCISES = {
+    bench_press: { name: 'Bench Press', equipment: 'barbell', weight: 55, increment: 2.5, hold: 2, auto: true, notes: up(2.5) },
+    custom_bench_press_light: { name: 'Bench Press (Lighter)', equipment: 'barbell', weight: 45, increment: 1, hold: 2, auto: true, notes: up(1) },
+    custom_incline_bench_press: { name: 'Incline Bench Press', equipment: 'barbell', weight: 40, increment: 1, hold: 4, auto: true, notes: up(1) },
+    custom_seated_shoulder_press: { name: 'Seated Shoulder Press', equipment: 'barbell', weight: 30, increment: 1, hold: 4, auto: true, notes: up(1) },
+    custom_chest_supported_row: { name: 'Chest-Supported Row', equipment: 'barbell', weight: 40, increment: 1, hold: 4, auto: true, notes: 'Chest on the incline bench. ' + up(1) },
+    custom_chest_supported_row_light: { name: 'Chest-Supported Row (Lighter)', equipment: 'barbell', weight: 30, increment: 1, hold: 2, auto: true, notes: 'Chest on the incline bench. ' + up(1) },
+    custom_box_squat: { name: 'Box Squat', equipment: 'barbell', weight: 40, increment: 2.5, hold: 2, auto: true, notes: 'Sit to a box or bench just above knee height. 8–10 reps. ' + up(2.5) },
+    custom_deadlift_from_pins: { name: 'Deadlift from Pins', equipment: 'barbell', weight: 60, increment: 5, hold: 2, auto: true, notes: 'Bar just below the knee. Lower the pins one hole every 2 weeks if it feels fine. ' + up(5) },
+    custom_step_down: { name: 'Step-Down', equipment: 'other', weight: 0, increment: 0, auto: false, notes: 'Reps are each leg. Stand on a flat plate, hold the rack, take 3 seconds to lower the free heel and tap the floor.' },
+    custom_glute_bridge: { name: 'Glute Bridge', equipment: 'other', weight: 0, increment: 0, auto: false, notes: 'Bodyweight. Pause for a second at the top.' },
+    custom_standing_calf_raise: { name: 'Standing Calf Raise', equipment: 'other', weight: 0, increment: 0, auto: false, notes: 'Bodyweight. Slow on the way down.' },
+    custom_sit_to_stand: { name: 'Sit-to-Stand', equipment: 'other', weight: 0, increment: 0, auto: false, notes: 'From the bench, bodyweight. Hold a light plate to your chest once 12 feels easy.' },
+    custom_db_lateral_raise: { name: 'Dumbbell Lateral Raise', equipment: 'dumbbells', weight: 2.5, increment: 1, auto: false, notes: 'Weight is each hand. Small plates work too.' },
+    custom_db_rear_delt_fly: { name: 'Dumbbell Rear Delt Fly', equipment: 'dumbbells', weight: 2.5, increment: 1, auto: false, notes: 'Weight is each hand. Small plates work too.' },
+    custom_ez_bar_curl_4day: { name: 'EZ-Bar Curl', equipment: 'ez_bar', weight: 20, increment: 1, auto: false, notes: easy(1) },
+    custom_lying_triceps_ext: { name: 'Lying Triceps Extension', equipment: 'ez_bar', weight: 20, increment: 1, auto: false, notes: easy(1) },
+    custom_overhead_triceps_ext_ez: { name: 'Overhead Triceps Extension', equipment: 'ez_bar', weight: 15, increment: 1, auto: false, notes: easy(1) }
+};
+
+// Sessions before this don't set the plan's weights (they stay in history)
+export const FOUR_DAY_START = '2026-12-31T14:00:00.000Z';
+
+// The first 2 sessions of each day use at most 2 sets per exercise
+export const FOUR_DAY_EASE_IN = 2;
+
+export const FOUR_DAY_ROUTINES = [
+    { id: 'r_4day_mon', name: 'Mon · Upper (Bench)', exercises: [
+        ['bench_press', 3, 8], ['custom_chest_supported_row', 3, 10], ['custom_incline_bench_press', 2, 10],
+        ['custom_seated_shoulder_press', 2, 10], ['custom_ez_bar_curl_4day', 2, 12], ['custom_lying_triceps_ext', 2, 12]] },
+    { id: 'r_4day_tue', name: 'Tue · Squat', exercises: [
+        ['custom_box_squat', 3, 8], ['custom_step_down', 3, 8], ['custom_glute_bridge', 3, 12],
+        ['custom_standing_calf_raise', 3, 15], ['custom_db_lateral_raise', 2, 15], ['custom_db_rear_delt_fly', 2, 15]] },
+    { id: 'r_4day_thu', name: 'Thu · Upper (Incline)', exercises: [
+        ['custom_incline_bench_press', 3, 8], ['custom_chest_supported_row', 3, 10], ['custom_seated_shoulder_press', 3, 8],
+        ['custom_bench_press_light', 2, 12], ['custom_ez_bar_curl_4day', 2, 12], ['custom_overhead_triceps_ext_ez', 2, 12]] },
+    { id: 'r_4day_fri', name: 'Fri · Deadlift', exercises: [
+        ['custom_deadlift_from_pins', 3, 8], ['custom_sit_to_stand', 2, 12], ['custom_chest_supported_row_light', 2, 12],
+        ['custom_standing_calf_raise', 3, 15], ['custom_ez_bar_curl_4day', 2, 12], ['custom_lying_triceps_ext', 2, 12]] }
+];
