@@ -110,7 +110,7 @@ function changed() {
     if (changeListener) changeListener();
 }
 
-// When an answer was given: its own time, or the record's for ones saved before v6.9
+// When an answer was given: its own time, or the record's for ones saved before v7.0
 const META = ['updatedAt', '_at'];
 function answerTime(rec, field) {
     return String((rec._at && rec._at[field]) || (field in rec ? rec.updatedAt : '') || '');
