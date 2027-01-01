@@ -5135,3 +5135,33 @@ html.text-scaled-big .dash-tiles { grid-template-columns: 1fr; }
 .dash-key b { width: 11px; height: 11px; border-radius: 50%; background: var(--accent-blue); }
 .dash-key i { width: 14px; height: 5px; border-radius: 3px; background: var(--accent-green, #2e9a4a); }
 .ci-parts { margin: 4px 2px 12px; }
+
+/* Import past weights and measurements */
+#modal-body-import [hidden] { display: none; }
+.bi-message:empty { display: none; }
+.bi-message { font-size: calc(15px * var(--ts, 1)); font-weight: 700; margin: 0 0 12px; }
+.bi-help, .bi-summary { font-size: calc(14px * var(--ts, 1)); line-height: 1.45; color: var(--text-muted); margin: 0 0 12px; }
+.bi-summary { color: var(--text-white); }
+.bi-text, .bi-units select, .bi-check input {
+    background: var(--bg-input);
+    color: var(--text-white);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: max(16px, calc(15px * var(--ts, 1))); /* under 16px iPhone zooms in */
+    padding: 10px;
+}
+.bi-text { display: block; width: 100%; resize: vertical; margin-bottom: 12px; }
+.bi-units { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.bi-units label { flex: 1 1 130px; font-size: calc(13px * var(--ts, 1)); color: var(--text-muted); }
+.bi-units select { display: block; width: 100%; min-height: 44px; margin-top: 4px; }
+.bi-head { font-size: calc(15px * var(--ts, 1)); font-weight: 800; margin: 14px 0 6px; }
+.bi-check { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--border-color); font-size: calc(14px * var(--ts, 1)); }
+.bi-check span { color: var(--text-muted); overflow-wrap: anywhere; }
+.bi-check input { min-height: 44px; margin-top: 4px; }
+.bi-table { width: 100%; border-collapse: collapse; font-size: calc(13px * var(--ts, 1)); font-variant-numeric: tabular-nums; }
+.bi-table th { color: var(--text-muted); font-weight: 700; vertical-align: bottom; }
+.bi-table th, .bi-table td { text-align: right; padding: 7px 3px; border-bottom: 1px solid var(--border-color); }
+.bi-table th:first-child, .bi-table td:first-child { text-align: left; white-space: nowrap; }
+/* Reaches over the sheet's own 24px padding, so the list doesn't show under the buttons */
+.bi-actions { position: sticky; bottom: -24px; background: var(--bg-card); margin-bottom: -24px; padding: 12px 0 16px; }

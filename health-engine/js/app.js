@@ -7,6 +7,7 @@ import { BAR_WEIGHT, PLATES, computeLoading, describeSide, renderBarbell } from 
 import { LibraryUI } from './library-ui.js';
 import { CheckinUI } from './checkin-ui.js';
 import { Dashboard } from './dashboard.js';
+import { BodyImportUI } from './body-import.js';
 import { createMediaElement, effectiveMediaUrl } from './media.js';
 import { playTimerCompleteBeep, playRestWarning, unlockAudio, playClickFeedback } from './audio.js';
 import {
@@ -30,7 +31,7 @@ import {
 } from './body-analytics.js';
 
 // App version shown in the header and Settings. Update with: node bump.cjs <version>
-export const APP_VERSION = '6.9';
+export const APP_VERSION = '6.10';
 const REST_WARNING_SECONDS = 10;
 
 const CORE_PROGRESS_EXERCISES = ['squat', 'bench_press', 'overhead_press', 'deadlift'];
@@ -86,6 +87,7 @@ class App {
         this.library = new LibraryUI(this);
         this.checkin = new CheckinUI(this);
         this.dashboard = new Dashboard(this);
+        this.bodyImport = new BodyImportUI(this);
 
         this.init();
     }
