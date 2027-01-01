@@ -3,7 +3,7 @@
  * Local-first storage with automatic Supabase database sync (same project as Uber Engine)
  */
 
-import { db } from './db.js';
+import { db, BODY_FIELDS } from './db.js';
 import {
     PUREHIM_EXERCISES, PUREHIM_BUILTIN_NOTES, PUREHIM_ROUTINES, PUREHIM_PLAN_KEY,
     FOUR_DAY_EXERCISES, FOUR_DAY_ROUTINES, FOUR_DAY_START, FOUR_DAY_EASE_IN
@@ -352,6 +352,13 @@ class Store {
                     const cloudEntry = mergedBodyMap.get(localEntry.id);
                     if (!cloudEntry || new Date(localEntry.updatedAt || 0) > new Date(cloudEntry.updatedAt || 0)) {
                         mergedBodyMap.set(localEntry.id, localEntry);
+                    } else if (localEntry.phoneOnly) {
+                        // The cloud copy is newer but never had the imported figures: put them back
+                        const merged = { ...cloudEntry };
+                        const held = localEntry.phoneOnly.filter(f => merged[f] === null || merged[f] === undefined);
+                        held.forEach(f => { merged[f] = localEntry[f]; });
+                        if (held.length) merged.phoneOnly = held;
+                        mergedBodyMap.set(localEntry.id, merged);
                     }
                 });
                 const mergedBody = Array.from(mergedBodyMap.values()).sort((a, b) =>
@@ -1715,7 +1722,7 @@ class Store {
     saveBodyEntry(dateKey, partialValues) {
         const existingIdx = this.bodyEntries.findIndex(e => e.date === dateKey || e.id === dateKey);
         const now = new Date().toISOString();
-        const fields = ['weightKg', 'bodyFatPct', 'chestCm', 'waistCm', 'hipsCm'];
+        const fields = BODY_FIELDS;
 
         let entry;
         if (existingIdx >= 0) {
@@ -1750,6 +1757,52 @@ class Store {
         this.saveBodyEntries();
         this._runCloudOp(() => db.upsertBodyEntry(entry));
         return entry;
+    }
+
+    /**
+     * Adds old readings ([{ date, values }]). A figure already saved for a day is never changed;
+     * only empty ones are filled. Each imported figure is listed in the entry's phoneOnly, which
+     * keeps it out of the cloud, because the tables there can be read without a login.
+     */
+    importBodyHistory(rows, { dryRun = false } = {}) {
+        const byDate = new Map(this.bodyEntries.map(e => [e.date, e]));
+        const before = new Set(byDate.keys());
+        const changed = new Set();
+        rows.forEach(({ date, values }) => {
+            const old = byDate.get(date) || {
+                id: date, date, weightKg: null, bodyFatPct: null, chestCm: null, waistCm: null, hipsCm: null,
+                updatedAt: new Date().toISOString()
+            };
+            const fill = BODY_FIELDS.filter(f => Number(values[f]) > 0 && (old[f] === null || old[f] === undefined));
+            if (fill.length === 0) return;
+            const entry = { ...old, phoneOnly: [...new Set([...(old.phoneOnly || []), ...fill])] };
+            fill.forEach(f => { entry[f] = Number(values[f]); });
+            byDate.set(date, entry);
+            changed.add(date);
+        });
+        const dates = new Set(rows.map(r => r.date));
+        const added = [...changed].filter(d => !before.has(d)).length;
+        const result = { added, filled: changed.size - added, kept: dates.size - changed.size };
+        if (!dryRun && changed.size) {
+            this.bodyEntries = [...byDate.values()].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+            this.saveBodyEntries();
+        }
+        return result;
+    }
+
+    countPhoneOnlyBody() {
+        return this.bodyEntries.filter(e => e.phoneOnly).length;
+    }
+
+    // Takes the imported figures out again; days with nothing else on them go too
+    removePhoneOnlyBody() {
+        this.bodyEntries = this.bodyEntries.map(e => {
+            if (!e.phoneOnly) return e;
+            const { phoneOnly, ...entry } = e;
+            phoneOnly.forEach(f => { entry[f] = null; });
+            return BODY_FIELDS.some(f => entry[f] !== null && entry[f] !== undefined) ? entry : null;
+        }).filter(Boolean);
+        this.saveBodyEntries();
     }
 
     deleteBodyEntry(entryId) {
