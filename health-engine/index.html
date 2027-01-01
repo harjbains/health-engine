@@ -710,6 +710,14 @@
                     <button id="btn-logout" type="button" class="btn btn-secondary" style="margin-bottom: 0;" hidden>SIGN OUT ON THIS DEVICE</button>
                 </div>
 
+                <!-- Import past weights and measurements -->
+                <div class="card" style="margin-bottom: 18px; padding: 14px;">
+                    <div class="card-title" style="font-size: calc(16px * var(--ts, 1));">PAST WEIGHTS &amp; MEASUREMENTS</div>
+                    <button id="btn-open-body-import" class="btn btn-secondary" style="min-height: 48px; font-size: calc(15px * var(--ts, 1)); margin-bottom: 0;">
+                        IMPORT FROM A LIST
+                    </button>
+                </div>
+
                 <!-- Backup & Restore -->
                 <div class="card" style="margin-bottom: 18px; padding: 14px;">
                     <div class="card-title" style="font-size: calc(16px * var(--ts, 1));">DATA BACKUP &amp; RESTORE</div>
@@ -728,6 +736,29 @@
                 </button>
 
                 <button class="btn btn-primary" style="margin-top: 10px;" data-close="modal-settings">DONE</button>
+            </div>
+        </div>
+
+        <!-- Import past weights and measurements -->
+        <div id="modal-body-import" class="modal-backdrop hidden">
+            <div class="modal-content">
+                <div class="modal-title">
+                    <span>IMPORT PAST READINGS</span>
+                    <button class="btn-modal-close" data-close="modal-body-import" aria-label="Close">&times;</button>
+                </div>
+                <p id="body-import-message" class="bi-message" role="status"></p>
+                <div id="body-import-paste">
+                    <p class="bi-help">Paste your list, one day per line: date, weight, then C for chest, B for waist and W for hips. You see everything before it is saved.</p>
+                    <textarea id="body-import-text" class="bi-text" rows="9" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Your list" placeholder="5 Mar 2021 200.0 C 42.0 B 40.5 W 41.0"></textarea>
+                    <div class="bi-units">
+                        <label>Weight in <select id="body-import-weight-unit"><option value="lbs">pounds</option><option value="kg">kilograms</option></select></label>
+                        <label>Sizes in <select id="body-import-length-unit"><option value="in">inches</option><option value="cm">centimetres</option></select></label>
+                    </div>
+                    <p class="bi-help">Imported readings stay on this device. They are included in your backup file.</p>
+                    <button id="btn-body-import-check" type="button" class="btn btn-primary">CHECK THE LIST</button>
+                    <button id="btn-body-import-remove" type="button" class="btn btn-danger" hidden>REMOVE IMPORTED READINGS</button>
+                </div>
+                <div id="body-import-preview" hidden></div>
             </div>
         </div>
 

@@ -26,6 +26,7 @@ const ASSETS_TO_CACHE = [
     './js/checkin-ui.js',
     './js/dashboard.js',
     './js/health-import.js',
+    './js/body-import.js',
     './manifest.webmanifest',
     './assets/icon-192.svg',
     './assets/icon-512.svg'

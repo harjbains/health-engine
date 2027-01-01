@@ -7,6 +7,7 @@ import { BAR_WEIGHT, PLATES, computeLoading, describeSide, renderBarbell } from 
 import { LibraryUI } from './library-ui.js';
 import { CheckinUI } from './checkin-ui.js';
 import { Dashboard } from './dashboard.js';
+import { BodyImportUI } from './body-import.js';
 import { createMediaElement, effectiveMediaUrl } from './media.js';
 import { playTimerCompleteBeep, playRestWarning, unlockAudio, playClickFeedback } from './audio.js';
 import {
@@ -86,6 +87,7 @@ class App {
         this.library = new LibraryUI(this);
         this.checkin = new CheckinUI(this);
         this.dashboard = new Dashboard(this);
+        this.bodyImport = new BodyImportUI(this);
 
         this.init();
     }

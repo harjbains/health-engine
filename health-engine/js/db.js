@@ -62,6 +62,8 @@ export async function getDbClient() {
     return resolved;
 }
 
+export const BODY_FIELDS = ['weightKg', 'bodyFatPct', 'chestCm', 'waistCm', 'hipsCm'];
+
 export const db = {
     isMissingTableError,
 
@@ -324,7 +326,13 @@ export const db = {
         return { status: 'ok' };
     },
 
-    async upsertBodyEntry(entry) {
+    async upsertBodyEntry(saved) {
+        // Imported history (phoneOnly fields) never leaves this device
+        const held = saved.phoneOnly || [];
+        const entry = { ...saved };
+        held.forEach(f => { entry[f] = null; });
+        if (held.length && BODY_FIELDS.every(f => entry[f] === null || entry[f] === undefined)) return { status: 'ok' };
+
         const sb = await getDbClient();
         if (!sb) return { status: 'offline' };
 
