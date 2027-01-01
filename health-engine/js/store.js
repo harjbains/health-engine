@@ -131,11 +131,23 @@ export const DEFAULT_SETTINGS = {
     vibrateEnabled: true,
     units: 'kg',
     bodyWeightUnit: 'kg',    // 'kg' | 'lbs' | 'st_lb'
-    bodyMeasureUnit: 'cm',   // 'cm' | 'in'
+    bodyMeasureUnit: 'in',   // 'cm' | 'in' (saved readings are always cm)
+    inchesDefault: true,     // false or missing in settings saved before v6.9, when cm was the default
     textScale: 1,            // 0.9 – 2.0, multiplies every font size
     theme: 'light',          // 'light' | 'dark'
     showExerciseMedia: true  // show the exercise GIF/video during a workout
 };
+
+// Settings saved before v6.9 hold 'cm' only because it was the default, so they move to inches once.
+// Choosing cm after that is kept.
+function withDefaultSettings(saved) {
+    const settings = { ...DEFAULT_SETTINGS, ...saved };
+    if (!saved || !saved.inchesDefault) {
+        settings.bodyMeasureUnit = 'in';
+        settings.inchesDefault = true;
+    }
+    return settings;
+}
 
 export const WORKOUT_TEMPLATES = {
     A: {
@@ -391,9 +403,10 @@ class Store {
         const storedSettings = localStorage.getItem(STORAGE_KEYS.SETTINGS);
         if (storedSettings) {
             try {
-                this.settings = { ...DEFAULT_SETTINGS, ...JSON.parse(storedSettings) };
+                this.settings = withDefaultSettings(JSON.parse(storedSettings));
                 // Default to compact mode as requested by user
                 this.settings.extraLargeText = false;
+                this.saveSettings();
             } catch (e) {
                 this.settings = { ...DEFAULT_SETTINGS };
                 this.saveSettings();
@@ -1791,7 +1804,7 @@ class Store {
             checkins.importData(data.checkins);
             this.sessions = data.sessions;
             if (data.settings) {
-                this.settings = { ...DEFAULT_SETTINGS, ...data.settings };
+                this.settings = withDefaultSettings(data.settings);
             }
             if (Array.isArray(data.bodyEntries)) {
                 this.bodyEntries = data.bodyEntries;
