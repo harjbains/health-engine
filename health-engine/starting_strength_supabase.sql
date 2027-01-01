@@ -3,6 +3,14 @@
 -- Uses dedicated ss_* tables so existing uber_* and health_* tables are untouched.
 -- Run this once in the Supabase SQL Editor.
 
+-- STOP: once private_login_supabase.sql has been run, do not run this script. It would open the
+-- data to everyone again, so it refuses to.
+do $$ begin
+  if to_regclass('public.ss_owner') is not null then
+    raise exception 'The private login is set up. This older script is no longer needed.';
+  end if;
+end $$;
+
 -- 1. Exercise definitions & current progression state
 create table if not exists public.ss_exercises (
   id text primary key,

@@ -82,6 +82,15 @@ const synced = store.getBodyEntryByDate('2018-03-05');
 assert(synced.weightKg === 71 && synced.chestCm === 107.95 && synced.phoneOnly.length === 2, 'A newer cloud reading is taken and the imported figures stay');
 assert(store.getBodyEntries().length === 7 && sent.length === 0, 'A sync keeps the imported days and uploads none of them');
 
+// A day changed here while offline is sent, without the imported figures and without blanking the cloud's own
+db.fetchAllData = async () => ({
+    status: 'ok', sessions: [], exercises: {}, settings: null,
+    bodyEntries: [{ id: '2018-03-05', date: '2018-03-05', weightKg: 70, bodyFatPct: null, chestCm: 100, waistCm: 80, hipsCm: null, updatedAt: '2018-03-05T00:00:00Z' }]
+});
+await store.syncFromCloud();
+assert(sent.length === 1 && sent[0].weight_kg === 71 && sent[0].chest_cm === 100 && sent[0].hips_cm === null, 'A newer day is uploaded without imported figures or lost cloud readings');
+sent.length = 0;
+
 // Backup, edit, undo
 const backup = store.exportData();
 store.importData(backup);

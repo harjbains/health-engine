@@ -31,7 +31,7 @@ import {
 } from './body-analytics.js';
 
 // App version shown in the header and Settings. Update with: node bump.cjs <version>
-export const APP_VERSION = '6.10';
+export const APP_VERSION = '7.0';
 const REST_WARNING_SECONDS = 10;
 
 const CORE_PROGRESS_EXERCISES = ['squat', 'bench_press', 'overhead_press', 'deadlift'];
@@ -150,6 +150,8 @@ class App {
                 badge.textContent = 'DB: SYNCING';
             } else if (info.status === 'setup_needed') {
                 badge.textContent = 'DB: SETUP SQL';
+            } else if (info.status === 'signin_needed') {
+                badge.textContent = 'SIGN IN';
             } else if (info.status === 'offline') {
                 badge.textContent = 'DB: OFFLINE';
             } else if (info.status === 'error') {
@@ -438,6 +440,22 @@ class App {
                 btnSyncNow.textContent = 'SYNC WITH DATABASE NOW';
             });
         }
+
+        document.getElementById('login-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            this.handleSignIn();
+        });
+        document.getElementById('btn-logout').addEventListener('click', async () => {
+            playClickFeedback();
+            await store.signOut();
+            this.renderLogin();
+        });
+        // The badge says SIGN IN when the data is private and this device isn't signed in
+        document.getElementById('header-sync-badge').addEventListener('click', () => {
+            if (store.getSyncInfo().status !== 'signin_needed') return;
+            this.openSettingsModal();
+            document.getElementById('login-status').scrollIntoView({ block: 'center' });
+        });
 
         document.getElementById('btn-export-backup').addEventListener('click', () => {
             this.exportBackupFile();
@@ -3178,7 +3196,42 @@ class App {
 
         this.renderSettingsExerciseList();
         this.updateSyncStatusUI();
+        this.renderLogin();
         this.openModal('modal-settings');
+    }
+
+    async renderLogin() {
+        const email = await store.getUserEmail();
+        document.getElementById('login-status').textContent = email
+            ? `Signed in as ${email}`
+            : 'Sign in so only you can see your data. Do this in Safari too if your scale shortcut opens there.';
+        document.getElementById('login-form').hidden = Boolean(email);
+        document.getElementById('btn-logout').hidden = !email;
+    }
+
+    async handleSignIn() {
+        const button = document.getElementById('btn-login');
+        const errorEl = document.getElementById('login-error');
+        const password = document.getElementById('login-password');
+        errorEl.textContent = '';
+        button.disabled = true;
+        button.textContent = 'SIGNING IN...';
+        try {
+            const res = await store.signIn(document.getElementById('login-email').value.trim(), password.value);
+            if (res.status === 'ok') {
+                password.value = '';
+                this.showToast('Signed in');
+            } else if (res.status === 'offline') {
+                errorEl.textContent = 'No connection. Try again when you are online.';
+            } else {
+                errorEl.textContent = res.code === 'invalid_credentials' ? 'That email or password isn\'t right.' : `Couldn't sign in: ${res.error}`;
+            }
+        } catch (e) {
+            errorEl.textContent = 'Couldn\'t sign in. Please try again.';
+        }
+        button.disabled = false;
+        button.textContent = 'SIGN IN';
+        await this.renderLogin();
     }
 
     renderSettingsExerciseList() {

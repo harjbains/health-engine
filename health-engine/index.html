@@ -13,7 +13,7 @@
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23000'/><text x='50' y='65' font-size='48' font-weight='900' fill='%2338bdf8' text-anchor='middle'>SS</text></svg>">
     
-    <link rel="stylesheet" href="css/styles.css?v=6.10">
+    <link rel="stylesheet" href="css/styles.css?v=7.0">
 </head>
 <body>
     <div id="app">
@@ -23,7 +23,7 @@
                 <div style="display: flex; align-items: center; gap: 8px;">
                     <span class="app-subtitle">Novice Linear Progression</span>
                     <span id="header-sync-badge" class="sync-pill syncing">DB: SYNCING</span>
-                    <span class="sync-pill app-version-label">v6.10</span>
+                    <span class="sync-pill app-version-label">v7.0</span>
                 </div>
                 <h1 class="app-title">STARTING STRENGTH</h1>
             </div>
@@ -686,13 +686,28 @@
                 <!-- Database Sync (Supabase) -->
                 <div class="card" style="margin-bottom: 18px; padding: 14px;">
                     <div class="card-title" style="font-size: calc(16px * var(--ts, 1));">DATABASE SYNC (SUPABASE)</div>
-                    <div style="font-size: calc(13px * var(--ts, 1)); font-weight: 700; color: var(--text-muted); margin-bottom: 6px;">App version: <span class="app-version-label">v6.10</span></div>
+                    <div style="font-size: calc(13px * var(--ts, 1)); font-weight: 700; color: var(--text-muted); margin-bottom: 6px;">App version: <span class="app-version-label">v7.0</span></div>
                     <div id="settings-db-status" style="font-size: calc(13px * var(--ts, 1)); font-weight: 700; color: var(--text-muted); margin-bottom: 10px;">
                         Checking database connection...
                     </div>
                     <button id="btn-sync-db-now" class="btn btn-secondary" style="min-height: 44px; font-size: calc(14px * var(--ts, 1)); margin-bottom: 0;">
                         SYNC WITH DATABASE NOW
                     </button>
+                </div>
+
+                <!-- Private login -->
+                <div class="card" style="margin-bottom: 18px; padding: 14px;">
+                    <div class="card-title" style="font-size: calc(16px * var(--ts, 1));">PRIVATE LOGIN</div>
+                    <div id="login-status" class="login-status">Checking...</div>
+                    <form id="login-form" hidden>
+                        <label class="form-label" for="login-email">Email</label>
+                        <input id="login-email" class="form-input" type="email" autocomplete="username" autocapitalize="none" required>
+                        <label class="form-label" for="login-password">Password</label>
+                        <input id="login-password" class="form-input" type="password" autocomplete="current-password" required>
+                        <div id="login-error" class="login-error" role="alert"></div>
+                        <button id="btn-login" type="submit" class="btn btn-primary">SIGN IN</button>
+                    </form>
+                    <button id="btn-logout" type="button" class="btn btn-secondary" style="margin-bottom: 0;" hidden>SIGN OUT ON THIS DEVICE</button>
                 </div>
 
                 <!-- Import past weights and measurements -->
@@ -776,6 +791,6 @@
     </div>
 
     <!-- Scripts -->
-    <script type="module" src="js/app.js?v=6.10"></script>
+    <script type="module" src="js/app.js?v=7.0"></script>
 </body>
 </html>

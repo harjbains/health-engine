@@ -194,7 +194,9 @@ export class CheckinUI {
     }
 
     storageNote() {
-        return '<p class="ci-foot">Check-ins are kept on this device only and are part of your backup file in Settings. Weight, waist, chest and hips sync with your body records as before.</p>';
+        return `<p class="ci-foot">${store.checkinsInCloud
+            ? 'Check-ins sync privately with your login, and are part of your backup file in Settings.'
+            : 'Check-ins are kept on this device only and are part of your backup file in Settings. Weight, waist, chest and hips sync with your body records as before.'}</p>`;
     }
 
     weightUnit() {

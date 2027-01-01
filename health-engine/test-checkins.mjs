@@ -7,13 +7,7 @@ import { JSDOM } from 'jsdom';
 const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>', { url: 'http://localhost/' });
 global.window = dom.window;
 global.document = dom.window.document;
-const mem = {};
-global.localStorage = {
-    getItem: (k) => (k in mem ? mem[k] : null),
-    setItem: (k, v) => { mem[k] = String(v); },
-    removeItem: (k) => { delete mem[k]; },
-    clear: () => { Object.keys(mem).forEach(k => delete mem[k]); }
-};
+global.localStorage = dom.window.localStorage;
 
 const { store } = await import('./js/store.js');
 const c = await import('./js/checkins.js');
@@ -137,6 +131,41 @@ const old = JSON.parse(backup);
 delete old.checkins;
 store.importData(JSON.stringify(old));
 assert(checkins.getDay('2026-12-22').sleepHours === 8, 'A backup from before check-ins leaves them alone');
+// Sync between devices: the newer copy of each record wins
+const early = '2020-01-01T00:00:00Z';
+const late = '2099-01-01T00:00:00Z';
+checkins.setProteinTarget(150);
+const merged = checkins.mergeRows([
+    { id: 'days:2026-12-21', data: { sleepHours: 5, updatedAt: late } },
+    { id: 'days:2026-12-22', data: { sleepHours: 1, updatedAt: early } },
+    { id: 'target', data: { proteinTarget: 90, updatedAt: early } }
+]);
+const pushed = merged.toPush.map(r => r.id);
+assert(merged.changed && checkins.getDay('2026-12-21').sleepHours === 5, 'A newer cloud answer arrives here');
+assert(checkins.getDay('2026-12-22').sleepHours === 8 && checkins.getProteinTarget() === 150, 'An older cloud answer changes nothing');
+assert(checkins.getDay('2026-12-21').soreness === 0, 'Answers the cloud copy lacks are kept');
+assert(['days:2026-12-21', 'days:2026-12-22', 'months:2026-12', 'target'].every(id => pushed.includes(id)), 'Records the cloud lacks or has a different copy of are uploaded');
+assert(checkins.mergeRows(checkins.toRows()).toPush.length === 0, 'Nothing is uploaded when both sides match');
+const reordered = checkins.toRows().map(r => ({ ...r, data: Object.fromEntries(Object.entries(r.data).reverse()) }));
+assert(checkins.mergeRows(reordered).toPush.length === 0, 'Key order from the database makes no difference');
+
+// Safari (Shortcut) and the home screen app save different things on the same day
+checkins.saveDay('2026-12-30', { cardioMin: 10, energy: 3 });
+const phone = checkins.toRows();
+const mine = localStorage.getItem('ss_checkins_v1');
+localStorage.removeItem('ss_checkins_v1');
+checkins.saveDay('2026-12-30', { steps: 4100 });
+checkins.mergeRows(phone);
+assert(checkins.getDay('2026-12-30').steps === 4100 && checkins.getDay('2026-12-30').cardioMin === 10, 'Two devices\' answers for one day are combined');
+await new Promise(r => setTimeout(r, 5));
+checkins.saveDay('2026-12-30', { energy: null });
+checkins.mergeRows(phone);
+assert(!('energy' in checkins.getDay('2026-12-30')), 'An answer cleared here does not come back from an older copy');
+localStorage.setItem('ss_checkins_v1', mine);
+localStorage.setItem('sb-test-auth-token', 'kept');
+store.resetAllData(false);
+assert(localStorage.getItem('sb-test-auth-token') === 'kept', 'Resetting all data keeps the login');
+
 localStorage.setItem('ss_checkins_v1', 'not json');
 assert(Object.keys(checkins.getDays()).length === 0, 'A damaged record does not break the app');
 assert(!JSON.stringify(store.getConfigSnapshot()).includes('checkins'), 'Check-ins are not part of the cloud config');

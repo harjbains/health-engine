@@ -142,6 +142,7 @@ html, body {
 
 .sync-pill.offline,
 .sync-pill.setup_needed,
+.sync-pill.signin_needed,
 .sync-pill.error {
     background: var(--accent-amber-bg);
     border-color: var(--accent-amber);
@@ -5107,6 +5108,11 @@ html.text-scaled-big .ci-number { flex-direction: column; align-items: flex-star
 .ci-table td { white-space: nowrap; }
 #ci-evening { scroll-margin-top: calc(12px + var(--safe-top)); }
 
+/* v6.7: private login (Settings) */
+.sync-pill.signin_needed { cursor: pointer; }
+.login-status { font-size: calc(14px * var(--ts, 1)); color: var(--text-muted); margin-bottom: 10px; overflow-wrap: anywhere; }
+#login-form .form-input { margin-bottom: 12px; user-select: text; -webkit-user-select: text; }
+.login-error:not(:empty) { font-size: calc(14px * var(--ts, 1)); font-weight: 600; color: var(--accent-red); margin-bottom: 10px; }
 /* ===== Home dashboard ===== */
 .dash-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 html.text-scaled-big .dash-tiles { grid-template-columns: 1fr; }

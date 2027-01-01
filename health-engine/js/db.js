@@ -23,6 +23,12 @@ function isMissingTableError(error) {
     );
 }
 
+// 42501 = no permission: the tables are private and this device isn't signed in as the owner
+function errorStatus(error) {
+    if (isMissingTableError(error)) return 'setup_needed';
+    return String((error && error.code) || '') === '42501' ? 'signin_needed' : 'error';
+}
+
 export async function getDbClient() {
     if (client) return client;
     if (typeof window === 'undefined') return null;
@@ -61,6 +67,51 @@ export const BODY_FIELDS = ['weightKg', 'bodyFatPct', 'chestCm', 'waistCm', 'hip
 export const db = {
     isMissingTableError,
 
+    // ----- Private login (one owner, created in the Supabase dashboard) -----
+
+    async getUserEmail() {
+        const sb = await getDbClient();
+        if (!sb) return null;
+        const { data } = await sb.auth.getSession();
+        return (data && data.session && data.session.user && data.session.user.email) || null;
+    },
+
+    async signIn(email, password) {
+        const sb = await getDbClient();
+        if (!sb) return { status: 'offline' };
+        const { error } = await sb.auth.signInWithPassword({ email, password });
+        return error ? { status: 'error', code: error.code, error: error.message } : { status: 'ok' };
+    },
+
+    // This device only; other devices stay signed in
+    async signOut() {
+        const sb = await getDbClient();
+        if (sb) await sb.auth.signOut({ scope: 'local' });
+    },
+
+    // ----- Check-ins: private_login_supabase.sql creates this table, already owner-only -----
+
+    async fetchCheckins() {
+        const sb = await getDbClient();
+        if (!sb) return { status: 'offline' };
+        const rows = [];
+        const page = 1000; // the most rows Supabase returns at once by default
+        for (let from = 0; ; from += page) {
+            const { data, error } = await sb.from('ss_checkins').select('id, data').order('id').range(from, from + page - 1);
+            if (error) return { status: errorStatus(error), error: error.message };
+            rows.push(...data);
+            if (data.length < page) return { status: 'ok', rows };
+        }
+    },
+
+    async upsertCheckins(rows) {
+        if (rows.length === 0) return { status: 'ok' };
+        const sb = await getDbClient();
+        if (!sb) return { status: 'offline' };
+        const { error } = await sb.from('ss_checkins').upsert(rows, { onConflict: 'id' });
+        return error ? { status: errorStatus(error), error: error.message } : { status: 'ok' };
+    },
+
     async fetchAllData() {
         const sb = await getDbClient();
         if (!sb) return { status: 'offline' };
@@ -74,10 +125,7 @@ export const db = {
 
         const firstErr = exRes.error || sessRes.error || setRes.error;
         if (firstErr) {
-            if (isMissingTableError(firstErr)) {
-                return { status: 'setup_needed', error: firstErr.message };
-            }
-            return { status: 'error', error: firstErr.message };
+            return { status: errorStatus(firstErr), error: firstErr.message };
         }
 
         // Body measurements table is optional if user hasn't run updated SQL yet
@@ -165,7 +213,7 @@ export const db = {
         const { error } = await sb.from('ss_exercises').upsert(rows, { onConflict: 'id' });
         if (error) {
             return {
-                status: isMissingTableError(error) ? 'setup_needed' : 'error',
+                status: errorStatus(error),
                 error: error.message
             };
         }
@@ -200,7 +248,7 @@ export const db = {
             // 23514 = check constraint: custom routine ids need custom_routines_supabase.sql
             const needsRoutineSql = String(sessErr.code) === '23514' || String(sessErr.message || '').includes('workout_type');
             return {
-                status: isMissingTableError(sessErr) || needsRoutineSql ? 'setup_needed' : 'error',
+                status: needsRoutineSql ? 'setup_needed' : errorStatus(sessErr),
                 error: sessErr.message
             };
         }
@@ -245,7 +293,7 @@ export const db = {
         const { error } = await sb.from('ss_sessions').delete().eq('id', sessionId);
         if (error) {
             return {
-                status: isMissingTableError(error) ? 'setup_needed' : 'error',
+                status: errorStatus(error),
                 error: error.message
             };
         }
@@ -271,7 +319,7 @@ export const db = {
         const { error } = await sb.from('ss_settings').upsert([row], { onConflict: 'id' });
         if (error) {
             return {
-                status: isMissingTableError(error) ? 'setup_needed' : 'error',
+                status: errorStatus(error),
                 error: error.message
             };
         }
@@ -305,7 +353,7 @@ export const db = {
                 // Table not yet created on Supabase; keep core sync clean
                 return { status: 'ok' };
             }
-            return { status: 'error', error: error.message };
+            return { status: errorStatus(error), error: error.message };
         }
         return { status: 'ok' };
     },
@@ -317,7 +365,7 @@ export const db = {
         const { error } = await sb.from('ss_body_measurements').delete().eq('id', entryId);
         if (error) {
             if (isMissingTableError(error)) return { status: 'ok' };
-            return { status: 'error', error: error.message };
+            return { status: errorStatus(error), error: error.message };
         }
         return { status: 'ok' };
     },
@@ -328,7 +376,7 @@ export const db = {
         if (!sb) return { status: 'offline' };
         const { data, error } = await sb.from('ss_app_config').select('*').eq('id', 'default').maybeSingle();
         if (error) {
-            return { status: isMissingTableError(error) ? 'setup_needed' : 'error', error: error.message };
+            return { status: errorStatus(error), error: error.message };
         }
         return {
             status: 'ok',
@@ -345,7 +393,7 @@ export const db = {
             updated_at: updatedAt || new Date().toISOString()
         }], { onConflict: 'id' });
         if (error) {
-            return { status: isMissingTableError(error) ? 'setup_needed' : 'error', error: error.message };
+            return { status: errorStatus(error), error: error.message };
         }
         return { status: 'ok' };
     },
@@ -373,12 +421,13 @@ export const db = {
         const { error } = await sb.from('ss_sessions').delete().neq('id', '');
         if (error) {
             return {
-                status: isMissingTableError(error) ? 'setup_needed' : 'error',
+                status: errorStatus(error),
                 error: error.message
             };
         }
         // Best-effort clear body measurements if table exists
         await sb.from('ss_body_measurements').delete().neq('id', '');
+        if (await this.getUserEmail()) await sb.from('ss_checkins').delete().neq('id', '');
         return { status: 'ok' };
     }
 };
