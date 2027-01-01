@@ -2443,7 +2443,7 @@ class App {
             return settings.bodyWeightUnit || 'kg';
         }
         if (meta.unitGroup === 'length') {
-            return settings.bodyMeasureUnit || 'cm';
+            return settings.bodyMeasureUnit || 'in';
         }
         return 'pct';
     }

@@ -204,7 +204,7 @@ export class CheckinUI {
     }
 
     lengthUnit() {
-        return store.getSettings().bodyMeasureUnit === 'in' ? 'in' : 'cm';
+        return store.getSettings().bodyMeasureUnit === 'cm' ? 'cm' : 'in';
     }
 
     // ----- Day -----
